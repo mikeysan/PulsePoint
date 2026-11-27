@@ -351,6 +351,18 @@
     padding-left: 0.75rem;
 }
 
+/* SVG paths ignore outline in most engines, so the focus ring is a
+   stroke. Mentioned countries are the only focusable ones. */
+path.country:focus {
+    outline: none;
+}
+
+path.country:focus-visible {
+    outline: none;
+    stroke: var(--focus-ring);
+    stroke-width: 2px;
+}
+
 .view-toggle {
     display: flex;
     background: rgba(15, 23, 42, 0.8);

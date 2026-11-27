@@ -482,6 +482,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (currentView !== 'coverage') return;
                 if (!mentionsFor(d.id)) return;
                 openCoverageDrawer(d.id);
+            })
+            .on('keydown', function (event, d) {
+                if (currentView !== 'coverage') return;
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                if (!mentionsFor(d.id)) return;
+
+                event.preventDefault();
+                event.stopPropagation();
+                openCoverageDrawer(d.id);
             });
 
         renderBeacons();
@@ -630,6 +639,24 @@ document.addEventListener('DOMContentLoaded', async () => {
             gLand.selectAll('path.country').attr('fill', BASE_LAND_FILL);
         }
 
+        gLand.selectAll('path.country').each(function (d) {
+            const path = d3.select(this);
+            const record = view === 'coverage' ? mentionsFor(d.id) : null;
+
+            if (!record) {
+                path.attr('tabindex', null)
+                    .attr('role', null)
+                    .attr('aria-label', null);
+                return;
+            }
+
+            path.attr('tabindex', 0)
+                .attr('role', 'button')
+                .attr('aria-label',
+                    `${countryName(d.id)}, ${record.count} `
+                    + `${record.count === 1 ? 'mention' : 'mentions'}`);
+        });
+
         document.querySelectorAll('.view-button').forEach(button => {
             const isActive = button.id === `view-${view}`;
             button.setAttribute('aria-pressed', String(isActive));
@@ -646,6 +673,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         renderLegend();
         updateTimestampDisplay();
+
+        if (persist) {
+            announce(view === 'coverage'
+                ? `Coverage view. ${Object.keys(mentions).length} countries `
+                  + 'mentioned in the current stories.'
+                : `Sources view. ${Object.keys(globeData).length} countries with feeds.`);
+        }
     }
 
     /**
@@ -872,6 +906,23 @@ document.addEventListener('DOMContentLoaded', async () => {
             + `${globeMetadata.total_stories} stories`;
     }
 
+    /**
+     * Mentioned countries on the visible hemisphere, most mentions first.
+     *
+     * @returns {string[]} ISO numeric ids.
+     */
+    function visibleMentionedCountries() {
+        const center = projection.invert([width / 2, height / 2]);
+
+        return Object.keys(mentions)
+            .filter(id => {
+                const feature = countryFeatures[id];
+                if (!feature) return false;
+                return d3.geoDistance(d3.geoCentroid(feature), center) <= 1.57;
+            })
+            .sort((a, b) => mentions[b].count - mentions[a].count);
+    }
+
     function updateVisibleCountries() {
         const center = projection.invert([width / 2, height / 2]);
         visibleCountries = Object.values(globeData)
@@ -928,6 +979,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (firstLink) {
                         announce('Opening article in new tab');
                         firstLink.click();
+                    }
+                } else if (currentView === 'coverage') {
+                    // updateVisibleCountries() only knows feed countries, so
+                    // in this view it would open one that is not on screen.
+                    const mentioned = visibleMentionedCountries();
+                    if (mentioned.length > 0) {
+                        openCoverageDrawer(mentioned[0]);
+                    } else {
+                        announce('No mentioned countries visible. Use arrow keys to rotate the globe.');
                     }
                 } else {
                     updateVisibleCountries();
@@ -1067,6 +1127,23 @@ document.addEventListener('DOMContentLoaded', async () => {
                             <div class="shortcut-item">
                                 <kbd>Enter</kbd> / <kbd>Space</kbd>
                                 <span>Select country & open news</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="shortcut-section">
+                        <h3>Views</h3>
+                        <div class="shortcut-list">
+                            <div class="shortcut-item">
+                                <kbd>Tab</kbd>
+                                <span>Reach the Sources / Coverage toggle</span>
+                            </div>
+                            <div class="shortcut-item">
+                                <kbd>Enter</kbd>
+                                <span>In Coverage, open the most-mentioned country in view</span>
+                            </div>
+                            <div class="shortcut-item">
+                                <kbd>Tab</kbd>
+                                <span>In Coverage, step through the countries that were mentioned</span>
                             </div>
                         </div>
                     </div>

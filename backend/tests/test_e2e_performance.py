@@ -617,3 +617,104 @@ class TestGlobeCoverageDrawer:
 
         assert await page.get_attribute('#globe-container', 'data-view') == 'coverage'
         assert errors == []
+
+
+@pytest.mark.asyncio
+class TestGlobeCoverageAccessibility:
+    """Coverage meets the standard the rest of the globe already sets:
+    every interaction here is reachable without a mouse."""
+
+    async def _coverage(self, page, base_url):
+        await page.goto(base_url, wait_until="networkidle")
+        await page.wait_for_selector('path.country', state='attached', timeout=30000)
+        await page.click('#view-coverage')
+
+    async def test_mentioned_countries_are_focusable_and_others_are_not(
+        self, page: "Page", base_url: str
+    ):
+        mentions = requests.get(
+            f"{base_url}/api/globe-data", timeout=30
+        ).json()['_mentions']
+        await self._coverage(page, base_url)
+
+        counts = await page.evaluate("""
+            () => {
+                const paths = [...document.querySelectorAll('path.country')];
+                return {
+                    focusable: paths.filter(p => p.getAttribute('tabindex') === '0').length,
+                    labelled: paths.filter(p => p.getAttribute('aria-label')).length,
+                };
+            }
+        """)
+        assert counts['focusable'] == len(mentions)
+        assert counts['labelled'] == len(mentions)
+
+    async def test_countries_stop_being_focusable_back_in_sources(
+        self, page: "Page", base_url: str
+    ):
+        """A tab stop per country would be noise in a view that has none."""
+        await self._coverage(page, base_url)
+        await page.click('#view-sources')
+
+        focusable = await page.evaluate(
+            "() => [...document.querySelectorAll('path.country')]"
+            ".filter(p => p.getAttribute('tabindex') === '0').length"
+        )
+        assert focusable == 0
+
+    async def test_enter_on_a_focused_country_opens_its_drawer(
+        self, page: "Page", base_url: str
+    ):
+        mentions = requests.get(
+            f"{base_url}/api/globe-data", timeout=30
+        ).json()['_mentions']
+        iso = max(mentions.items(), key=lambda kv: kv[1]['count'])[0]
+
+        await self._coverage(page, base_url)
+        await page.evaluate("""
+            (iso) => [...document.querySelectorAll('path.country')]
+                .find(p => p.__data__ && p.__data__.id === iso).focus()
+        """, iso)
+        await page.keyboard.press('Enter')
+
+        await page.wait_for_selector('#sideDrawer.active', timeout=15000)
+
+    async def test_enter_on_the_globe_opens_the_most_mentioned_country(
+        self, page: "Page", base_url: str
+    ):
+        """In Sources this opens the busiest feed country. In Coverage it
+        must follow the view, not the feed list."""
+        payload = requests.get(f"{base_url}/api/globe-data", timeout=30).json()
+        names = payload['_names']
+
+        await self._coverage(page, base_url)
+        await page.focus('#globe-container')
+        await page.keyboard.press('Enter')
+        await page.wait_for_selector('#sideDrawer.active', timeout=15000)
+
+        title = await page.inner_text('#drawerTitle')
+        assert any(
+            names[iso] in title for iso in payload['_mentions']
+        ), f'drawer opened on something unmentioned: {title}'
+
+        # The busiest feed country is also a mentioned one, so the title
+        # alone cannot tell the two drawers apart. Source grouping is
+        # structure only the coverage drawer builds.
+        assert await page.locator('#drawerContent .drawer-source-group').count() > 0
+
+    async def test_switching_view_is_announced(self, page: "Page", base_url: str):
+        await self._coverage(page, base_url)
+
+        announcement = await page.inner_text('#globe-announcer')
+        assert 'coverage' in announcement.lower()
+
+    async def test_the_help_overlay_covers_the_toggle(
+        self, page: "Page", base_url: str
+    ):
+        await page.goto(base_url, wait_until="networkidle")
+        await page.wait_for_selector('path.country', state='attached', timeout=30000)
+        await page.click('#keyboard-help-button')
+        await page.wait_for_selector('#keyboard-help.active', timeout=5000)
+
+        help_text = await page.inner_text('#keyboard-help')
+        assert 'coverage' in help_text.lower()
