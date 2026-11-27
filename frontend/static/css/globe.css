@@ -83,6 +83,13 @@
     background: rgba(255, 255, 255, 1);
 }
 
+/* The drawer summary inherits --text-primary, which is near-white, so in
+   the light theme it was white on a white panel. Affects both drawers. */
+[data-theme="light"] .country-volume-row,
+[data-theme="light"] .country-meta-row {
+    color: #1e293b;
+}
+
 [data-theme="light"] .drawer-card .meta {
     color: #64748b;
 }
@@ -779,6 +786,45 @@ body {
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.5px;
+}
+
+.drawer-source-group {
+    margin-bottom: 1.25rem;
+}
+
+.drawer-source-name {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0 0 0.5rem 0;
+    padding-bottom: 0.35rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    color: var(--text-secondary);
+    font-family: 'Inter', sans-serif;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.drawer-source-count {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    padding: 1px 8px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+[data-theme="light"] .drawer-source-name {
+    color: #475569;
+    border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="light"] .drawer-source-count {
+    background: rgba(0, 0, 0, 0.06);
+    color: #1e293b;
 }
 
 /* --- News Cards in Drawer --- */

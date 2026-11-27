@@ -135,6 +135,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     // each with a mention count and the links that produced it.
     let mentions = {};
 
+    // Atlas features by ISO numeric id. The coverage drawer flies to a
+    // country's centroid, computed from the geometry already in the
+    // browser rather than shipping coordinates for all 174.
+    let countryFeatures = {};
+
     // 'sources' draws beacons where the feeds are; 'coverage' fills the
     // countries the stories talk about. They swap rather than overlay:
     // both want the fill channel.
@@ -451,6 +456,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const countries = topojson.feature(worldData, worldData.objects.countries);
 
+        countries.features.forEach(feature => {
+            if (feature.id) countryFeatures[feature.id] = feature;
+        });
+
         gLand.selectAll('path')
             .data(countries.features)
             .enter()
@@ -468,6 +477,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             .on('mouseout', function (event, d) {
                 d3.select(this).attr('fill', landFill(d));
                 hideTooltip();
+            })
+            .on('click', function (event, d) {
+                if (currentView !== 'coverage') return;
+                if (!mentionsFor(d.id)) return;
+                openCoverageDrawer(d.id);
             });
 
         renderBeacons();
@@ -1107,6 +1121,95 @@ document.addEventListener('DOMContentLoaded', async () => {
         announce('Keyboard shortcuts help opened');
     }
 
+    /**
+     * Make every bookmark button in a drawer save and unsave.
+     *
+     * @param {HTMLElement} container - The drawer's content element.
+     */
+    function wireDrawerBookmarks(container) {
+        container.querySelectorAll('.drawer-bookmark').forEach(function (btn) {
+            btn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                e.preventDefault();
+                var article = {
+                    title: btn.getAttribute('data-title'),
+                    link: btn.getAttribute('data-link'),
+                    source: btn.getAttribute('data-source'),
+                    summary: btn.getAttribute('data-summary')
+                };
+                var saved = window.PulsePointBookmarks.toggle(article);
+                if (saved) {
+                    btn.classList.add('saved');
+                    btn.setAttribute('aria-label', 'Remove from saved');
+                    btn.querySelector('svg').setAttribute('fill', 'currentColor');
+                } else {
+                    btn.classList.remove('saved');
+                    btn.setAttribute('aria-label', 'Save article');
+                    btn.querySelector('svg').setAttribute('fill', 'none');
+                }
+            });
+        });
+    }
+
+    function buildBookmarkButton(story) {
+        var isBookmarked = window.PulsePointBookmarks && window.PulsePointBookmarks.isSaved(story.link);
+        return '<button class="bookmark-btn drawer-bookmark' + (isBookmarked ? ' saved' : '') + '" data-link="' + escapeHtml(story.link) + '" data-title="' + escapeHtml(story.title) + '" data-source="' + escapeHtml(story.source) + '" data-summary="' + escapeHtml(story.summary || '') + '" aria-label="' + (isBookmarked ? 'Remove from saved' : 'Save article') + '" title="Save for later"><svg xmlns="http://www.w3.org/2000/svg" fill="' + (isBookmarked ? 'currentColor' : 'none') + '" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true" width="16" height="16"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg></button>';
+    }
+
+    /**
+     * One story card. Shared by both drawers so they cannot drift apart.
+     *
+     * @param {Object} story - Story record from the payload.
+     * @param {number} index - Position, used only to stagger the entrance.
+     * @returns {string}
+     */
+    function storyCardHTML(story, index) {
+        const recency = story.recency || 'old';
+        const recencyBadge = getRecencyBadge(recency);
+        // Capped: a country with 60 stories would otherwise leave the last
+        // card arriving nearly five seconds after the drawer opened.
+        const animationDelay = Math.min(index, 12) * 0.08;
+        const domain = escapeHtml(extractDomain(story.link));
+        const readingTime = calculateReadingTime(story.summary);
+        const absoluteDate = escapeHtml(formatAbsoluteDate(story.published));
+        const cleanSummary = escapeHtml((story.summary || '').replace(/<[^>]*>?/gm, '').trim());
+
+        return `
+            <article class="drawer-card" data-recency="${recency}" style="animation-delay: ${animationDelay}s">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        <a href="${escapeHtml(story.link)}"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           aria-label="Read full article on ${escapeHtml(story.source)} (opens in new tab)">
+                            ${escapeHtml(story.title)}
+                            <span class="external-icon" aria-hidden="true">↗</span>
+                        </a>
+                    </h3>
+                    ${buildBookmarkButton(story)}
+                    ${recencyBadge}
+                </div>
+                <div class="meta">
+                    <span class="meta-source" title="Source: ${domain}">
+                        <span class="source-icon" aria-hidden="true">📰</span>
+                        ${escapeHtml(story.source)}
+                    </span>
+                    <span class="meta-domain">${domain}</span>
+                    <span class="meta-time" title="${absoluteDate}">
+                        <time datetime="${escapeHtml(story.published)}">${window.PulsePointTime.formatRelativeTime(story.published, true)}</time>
+                    </span>
+                    <span class="meta-read-time" title="Estimated reading time">
+                        <span aria-hidden="true">📖</span>
+                        ${readingTime}
+                    </span>
+                </div>
+                <div class="card-summary">
+                    <p class="summary-text">${cleanSummary.substring(0, 180)}...</p>
+                </div>
+            </article>
+        `;
+    }
+
     function getRecencyBadge(recency) {
         const badges = {
             breaking: '<span class="recency-badge breaking">BREAKING</span>',
@@ -1363,11 +1466,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Render content after flyTo completes so skeletons are visible
             // for the full duration of the globe rotation animation
             const recencyPriority = { breaking: 0, recent: 1, old: 2 };
-            function buildBookmarkButton(story) {
-                var isBookmarked = window.PulsePointBookmarks && window.PulsePointBookmarks.isSaved(story.link);
-                return '<button class="bookmark-btn drawer-bookmark' + (isBookmarked ? ' saved' : '') + '" data-link="' + escapeHtml(story.link) + '" data-title="' + escapeHtml(story.title) + '" data-source="' + escapeHtml(story.source) + '" data-summary="' + escapeHtml(story.summary || '') + '" aria-label="' + (isBookmarked ? 'Remove from saved' : 'Save article') + '" title="Save for later"><svg xmlns="http://www.w3.org/2000/svg" fill="' + (isBookmarked ? 'currentColor' : 'none') + '" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true" width="16" height="16"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg></button>';
-            }
-
             const sortedStories = [...data.stories].sort((a, b) => {
                 const priorityA = recencyPriority[a.recency || 'old'];
                 const priorityB = recencyPriority[b.recency || 'old'];
@@ -1402,77 +1500,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
             `;
 
-            content.innerHTML = countrySummaryHTML + sortedStories.map((story, index) => {
-                const recency = story.recency || 'old';
-                const recencyBadge = getRecencyBadge(recency);
-                const animationDelay = index * 0.08;
-                const domain = escapeHtml(extractDomain(story.link));
-                const readingTime = calculateReadingTime(story.summary);
-                const absoluteDate = escapeHtml(formatAbsoluteDate(story.published));
-                const cleanSummary = escapeHtml(story.summary.replace(/<[^>]*>?/gm, '').trim());
-
-                return `
-                    <article class="drawer-card" data-recency="${recency}" style="animation-delay: ${animationDelay}s">
-                        <div class="card-header">
-                            <h3 class="card-title">
-                                <a href="${escapeHtml(story.link)}"
-                                   target="_blank"
-                                   rel="noopener noreferrer"
-                                   aria-label="Read full article on ${escapeHtml(story.source)} (opens in new tab)">
-                                    ${escapeHtml(story.title)}
-                                    <span class="external-icon" aria-hidden="true">↗</span>
-                                </a>
-                            </h3>
-                            ${buildBookmarkButton(story)}
-                            ${recencyBadge}
-                        </div>
-                        <div class="meta">
-                            <span class="meta-source" title="Source: ${domain}">
-                                <span class="source-icon" aria-hidden="true">📰</span>
-                                ${escapeHtml(story.source)}
-                            </span>
-                            <span class="meta-domain">${domain}</span>
-                            <span class="meta-time" title="${absoluteDate}">
-                                <time datetime="${escapeHtml(story.published)}">${window.PulsePointTime.formatRelativeTime(story.published, true)}</time>
-                            </span>
-                            <span class="meta-read-time" title="Estimated reading time">
-                                <span aria-hidden="true">📖</span>
-                                ${readingTime}
-                            </span>
-                        </div>
-                        <div class="card-summary">
-                            <p class="summary-text">${cleanSummary.substring(0, 180)}...</p>
-                        </div>
-                    </article>
-                `;
-            }).join('');
+            content.innerHTML = countrySummaryHTML
+                + sortedStories.map(storyCardHTML).join('');
 
             content.querySelectorAll('.drawer-card').forEach(card => {
                 card.classList.add('card-entrance');
             });
 
-            content.querySelectorAll('.drawer-bookmark').forEach(function (btn) {
-                btn.addEventListener('click', function (e) {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    var article = {
-                        title: btn.getAttribute('data-title'),
-                        link: btn.getAttribute('data-link'),
-                        source: btn.getAttribute('data-source'),
-                        summary: btn.getAttribute('data-summary')
-                    };
-                    var saved = window.PulsePointBookmarks.toggle(article);
-                    if (saved) {
-                        btn.classList.add('saved');
-                        btn.setAttribute('aria-label', 'Remove from saved');
-                        btn.querySelector('svg').setAttribute('fill', 'currentColor');
-                    } else {
-                        btn.classList.remove('saved');
-                        btn.setAttribute('aria-label', 'Save article');
-                        btn.querySelector('svg').setAttribute('fill', 'none');
-                    }
-                });
-            });
+            wireDrawerBookmarks(content);
 
             announce(
                 `Showing ${data.story_count} news stories from ${data.name}. `
@@ -1483,6 +1518,95 @@ document.addEventListener('DOMContentLoaded', async () => {
                 closeBtn.focus();
             }, 100);
         });
+    }
+
+    /**
+     * Stories mentioning a country, grouped by the sources that ran them.
+     *
+     * Deliberately not openDrawer(): that one assumes a feed country. It
+     * returns early without data.stories, flies to data.lng/data.lat —
+     * undefined here, which rotates the projection to NaN and blanks the
+     * globe — and renders demographics known for only the 18 countries
+     * with a feed.
+     *
+     * @param {string} id - ISO 3166-1 numeric code of a mentioned country.
+     */
+    function openCoverageDrawer(id) {
+        const record = mentionsFor(id);
+        if (!record) return;
+
+        const byLink = {};
+        Object.values(globeData).forEach(country => {
+            (country.stories || []).forEach(story => {
+                if (!byLink[story.link]) byLink[story.link] = story;
+            });
+        });
+
+        const stories = record.links.map(link => byLink[link]).filter(Boolean);
+        if (stories.length === 0) return;
+
+        const name = countryName(id) || record.atlas_name;
+        const drawer = document.getElementById('sideDrawer');
+        const backdrop = document.getElementById('drawerBackdrop');
+        const content = document.getElementById('drawerContent');
+        const closeBtn = drawer.querySelector('.drawer-close');
+
+        document.getElementById('drawerTitle').textContent = `${name} in the news`;
+
+        const groups = {};
+        stories.forEach(story => {
+            (groups[story.source] = groups[story.source] || []).push(story);
+        });
+
+        const ordered = Object.entries(groups).sort(
+            (a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])
+        );
+
+        let index = 0;
+        content.innerHTML = `
+            <div class="drawer-country-summary" role="region" aria-label="Coverage summary">
+                <div class="country-volume-row">
+                    <span>${stories.length} ${stories.length === 1 ? 'story' : 'stories'} mentioning ${escapeHtml(name)}</span>
+                    <span class="volume-badge" style="background:#475569; color:#f8fafc;">${ordered.length} ${ordered.length === 1 ? 'source' : 'sources'}</span>
+                </div>
+            </div>
+        ` + ordered.map(([source, items]) => `
+            <section class="drawer-source-group">
+                <h4 class="drawer-source-name">
+                    ${escapeHtml(source)}
+                    <span class="drawer-source-count">${items.length}</span>
+                </h4>
+                ${items.map(story => storyCardHTML(story, index++)).join('')}
+            </section>
+        `).join('');
+
+        content.querySelectorAll('.drawer-card').forEach(card => {
+            card.classList.add('card-entrance');
+        });
+        wireDrawerBookmarks(content);
+
+        // The payload has no coordinates for a mentioned country, and an
+        // atlas without this id — microstates have no polygon at 110m —
+        // must not reach d3.geoCentroid(undefined).
+        const feature = countryFeatures[id];
+        if (feature) {
+            const [lng, lat] = d3.geoCentroid(feature);
+            flyToCountry({ lng, lat }, prefersReducedMotion ? 0 : 900);
+        }
+
+        drawer.classList.add('active');
+        backdrop.classList.add('active');
+        drawer.setAttribute('aria-hidden', 'false');
+
+        if (focusTrapCleanup) focusTrapCleanup();
+        focusTrapCleanup = activateFocusTrap(drawer);
+
+        announce(
+            `${stories.length} stories mentioning ${name}, `
+            + `from ${ordered.length} ${ordered.length === 1 ? 'source' : 'sources'}.`
+        );
+
+        setTimeout(() => closeBtn.focus(), 100);
     }
 
     window.closeDrawer = function () {

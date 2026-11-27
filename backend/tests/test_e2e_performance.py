@@ -487,3 +487,133 @@ class TestGlobeCoverageView:
         await self._load(page, base_url)
 
         assert await page.get_attribute('#globe-container', 'data-view') == 'sources'
+
+
+@pytest.mark.asyncio
+class TestGlobeCoverageDrawer:
+    """Clicking a filled country lists what was written about it."""
+
+    async def _coverage(self, page, base_url):
+        await page.goto(base_url, wait_until="networkidle")
+        await page.wait_for_selector('path.country', state='attached', timeout=30000)
+        await page.click('#view-coverage')
+
+    @staticmethod
+    def _busiest(base_url):
+        mentions = requests.get(
+            f"{base_url}/api/globe-data", timeout=30
+        ).json()['_mentions']
+        return max(mentions.items(), key=lambda kv: kv[1]['count'])
+
+    CLICK = """
+        (iso) => {
+            const path = [...document.querySelectorAll('path.country')]
+                .find(p => p.__data__ && p.__data__.id === iso);
+            if (!path) throw new Error('country ' + iso + ' not rendered');
+            path.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+        }
+    """
+
+    async def test_clicking_a_filled_country_opens_its_stories(
+        self, page: "Page", base_url: str
+    ):
+        iso, record = self._busiest(base_url)
+        await self._coverage(page, base_url)
+        await page.evaluate(self.CLICK, iso)
+
+        await page.wait_for_selector('#sideDrawer.active', timeout=15000)
+        cards = page.locator('#drawerContent .drawer-card')
+        assert await cards.count() == record['count']
+
+        # Counting nodes is not enough: .drawer-card starts at opacity 0 and
+        # only the entrance class brings it in, so a drawer can be full and
+        # blank at the same time. to_be_visible() does not read opacity.
+        # The entrance animation starts at opacity 0, so poll rather than
+        # read once: a card that never arrives and one mid-fade look the
+        # same at t=0.
+        await page.wait_for_function(
+            "() => getComputedStyle(document.querySelector("
+            "'#drawerContent .drawer-card')).opacity > 0.9",
+            timeout=5000,
+        )
+
+    async def test_the_drawer_names_the_country_not_the_publisher(
+        self, page: "Page", base_url: str
+    ):
+        iso, _ = self._busiest(base_url)
+        names = requests.get(f"{base_url}/api/globe-data", timeout=30).json()['_names']
+
+        await self._coverage(page, base_url)
+        await page.evaluate(self.CLICK, iso)
+        await page.wait_for_selector('#sideDrawer.active', timeout=15000)
+
+        assert names[iso] in await page.inner_text('#drawerTitle')
+
+    async def test_stories_are_grouped_by_source(self, page: "Page", base_url: str):
+        """Which outlets covered this, and how much, is the point of the view."""
+        iso, _ = self._busiest(base_url)
+        await self._coverage(page, base_url)
+        await page.evaluate(self.CLICK, iso)
+        await page.wait_for_selector('#sideDrawer.active', timeout=15000)
+
+        groups = await page.locator('#drawerContent .drawer-source-group').count()
+        assert groups >= 1
+        assert await page.locator('.drawer-source-count').first.is_visible()
+
+    async def test_the_announcement_says_mentioning_not_from(
+        self, page: "Page", base_url: str
+    ):
+        """These stories were not published there; they are about there."""
+        iso, _ = self._busiest(base_url)
+        await self._coverage(page, base_url)
+        await page.evaluate(self.CLICK, iso)
+        await page.wait_for_selector('#sideDrawer.active', timeout=15000)
+
+        announcement = await page.inner_text('#globe-announcer')
+        assert 'mentioning' in announcement
+
+    async def test_clicking_an_unmentioned_country_opens_nothing(
+        self, page: "Page", base_url: str
+    ):
+        mentions = requests.get(
+            f"{base_url}/api/globe-data", timeout=30
+        ).json()['_mentions']
+        unmentioned = await self._first_unmentioned(set(mentions))
+
+        await self._coverage(page, base_url)
+        await page.evaluate(self.CLICK, unmentioned)
+
+        assert 'active' not in (
+            await page.get_attribute('#sideDrawer', 'class') or ''
+        )
+
+    async def _first_unmentioned(self, mentioned):
+        import json as _json
+        from pathlib import Path
+        path = Path(__file__).parents[1] / 'data' / 'gazetteer.json'
+        for entry in _json.loads(path.read_text()):
+            if entry['iso_numeric'] not in mentioned:
+                return entry['iso_numeric']
+        raise AssertionError('every country was mentioned')
+
+    async def test_a_mentioned_country_missing_from_the_atlas_is_ignored(
+        self, page: "Page", base_url: str
+    ):
+        """countries-110m has no polygon for microstates, and atlas versions
+        drift. An id with no feature must not break the view."""
+        async def inject_phantom(route):
+            response = await route.fetch()
+            payload = await response.json()
+            payload['_mentions']['999'] = {
+                'atlas_name': 'Nowhere', 'count': 3,
+                'links': ['http://example.com/a'],
+            }
+            await route.fulfill(json=payload)
+
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        await page.route('**/api/globe-data', inject_phantom)
+        await self._coverage(page, base_url)
+
+        assert await page.get_attribute('#globe-container', 'data-view') == 'coverage'
+        assert errors == []
