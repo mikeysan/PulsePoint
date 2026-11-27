@@ -83,7 +83,7 @@ class TestGlobeE2E:
         data = json.loads(response.data)
 
         # Get first country key (excluding _meta)
-        country_keys = [k for k in data.keys() if k != '_meta']
+        country_keys = [k for k in data.keys() if not k.startswith('_')]
         if country_keys:
             country = data[country_keys[0]]
 
@@ -111,7 +111,7 @@ class TestGlobeE2E:
         response = client.get('/api/globe-data')
         data = json.loads(response.data)
 
-        country_keys = [k for k in data.keys() if k != '_meta']
+        country_keys = [k for k in data.keys() if not k.startswith('_')]
 
         for country_key in country_keys[:3]:  # Check first 3 countries
             country = data[country_key]
@@ -220,7 +220,7 @@ class TestGlobeDataAggregation:
         response = client.get('/api/globe-data')
         data = json.loads(response.data)
 
-        country_count = len([k for k in data.keys() if k != '_meta'])
+        country_count = len([k for k in data.keys() if not k.startswith('_')])
         assert country_count >= 5  # Should have at least 5 countries
 
     def test_story_count_accuracy(self, client):
@@ -228,7 +228,7 @@ class TestGlobeDataAggregation:
         response = client.get('/api/globe-data')
         data = json.loads(response.data)
 
-        country_keys = [k for k in data.keys() if k != '_meta']
+        country_keys = [k for k in data.keys() if not k.startswith('_')]
 
         for country_key in country_keys[:5]:  # Check first 5 countries
             country = data[country_key]
@@ -242,7 +242,7 @@ class TestGlobeDataAggregation:
         response = client.get('/api/globe-data')
         data = json.loads(response.data)
 
-        country_keys = [k for k in data.keys() if k != '_meta']
+        country_keys = [k for k in data.keys() if not k.startswith('_')]
 
         for country_key in country_keys:
             country = data[country_key]

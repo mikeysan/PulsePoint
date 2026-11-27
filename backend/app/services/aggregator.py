@@ -3,13 +3,19 @@ import logging
 from datetime import datetime, timezone
 from typing import Dict, Any, List
 from flask import current_app
+from utils.gazetteer_loader import load_gazetteer
+
 from .. import cache
+from ..utils.security import sanitize_html
+from .geotag import tag
 from .rss_reader import RSSReader
 
 logger = logging.getLogger(__name__)
 
 # Cache key for globe data
-GLOBE_DATA_CACHE_KEY = 'globe_data_v1'
+# v2: the payload gained _mentions and _names. A stale v1 entry would
+# leave the coverage view with nothing to draw for up to CACHE_RSS_TIMEOUT.
+GLOBE_DATA_CACHE_KEY = 'globe_data_v2'
 
 # Sort priority for story recency; higher is more urgent.
 RECENCY_RANK = {'breaking': 2, 'recent': 1, 'old': 0}
@@ -56,6 +62,13 @@ async def get_globe_data() -> Dict[str, Any]:
     # Newest story per country, kept as datetimes while aggregating and
     # serialised below. The globe's beacon colour is driven by its age.
     newest_published: Dict[str, datetime] = {}
+
+    # Countries mentioned in story text, keyed by ISO numeric to match the
+    # TopoJSON the globe joins against. Carries links rather than stories:
+    # the client already holds every story and resolves them by link, and
+    # duplicating them here would roughly double the payload.
+    mentions: Dict[str, Dict[str, Any]] = {}
+    gazetteer = {g['iso_numeric']: g for g in load_gazetteer()}
 
     # Add metadata
     globe_data['_meta'] = {
@@ -117,6 +130,8 @@ async def get_globe_data() -> Dict[str, Any]:
             ):
                 newest_published[country_iso] = published_utc
 
+            _record_mentions(article, mentions, gazetteer)
+
             globe_data[country_iso]['stories'].append({
                 'title': article.title,
                 'link': article.link,
@@ -129,7 +144,7 @@ async def get_globe_data() -> Dict[str, Any]:
     # 5. Final cleanups (counts, sorting, etc.)
     total_stories = 0
     for iso, country_data in globe_data.items():
-        if iso == '_meta':
+        if iso.startswith('_'):
             continue
 
         country_data['story_count'] = len(country_data['stories'])
@@ -148,8 +163,15 @@ async def get_globe_data() -> Dict[str, Any]:
 
     # Update metadata totals
     if '_meta' in globe_data:
-        globe_data['_meta']['total_countries'] = len([k for k in globe_data.keys() if k != '_meta'])
+        globe_data['_meta']['total_countries'] = len(
+            [k for k in globe_data.keys() if not k.startswith('_')]
+        )
         globe_data['_meta']['total_stories'] = total_stories
+
+    globe_data['_mentions'] = mentions
+    globe_data['_names'] = {
+        iso: entry['display_name'] for iso, entry in gazetteer.items()
+    }
         
     # 6. Cache the result
     # Cache duration: 5-10 minutes (300-600s). Config has CACHE_RSS_TIMEOUT (600s)
@@ -157,6 +179,41 @@ async def get_globe_data() -> Dict[str, Any]:
     cache.set(GLOBE_DATA_CACHE_KEY, globe_data, timeout=timeout)
     
     return globe_data
+
+def _record_mentions(article, mentions: Dict[str, Any], gazetteer: Dict[str, Any]) -> None:
+    """
+    Add an article to the bucket of every country its text mentions.
+
+    Args:
+        article: Article being aggregated
+        mentions: Accumulator keyed by ISO numeric, mutated in place
+        gazetteer: Country entries keyed by ISO numeric
+
+    The same link can arrive from several feeds — the three Guardian feeds
+    overlap heavily — and is counted once per country. Counting it twice
+    would stretch the choropleth's domain and list the headline twice in
+    the drawer.
+    """
+    link = article.link
+    if not link:
+        return
+
+    summary = sanitize_html(article.summary or '', strip=True)
+    text = f"{article.title or ''} {summary}"
+
+    for iso in tag(text):
+        entry = mentions.setdefault(iso, {
+            'atlas_name': gazetteer[iso]['atlas_name'],
+            'count': 0,
+            'links': [],
+        })
+
+        if link in entry['links']:
+            continue
+
+        entry['links'].append(link)
+        entry['count'] += 1
+
 
 def _get_country_details(iso_code: str) -> Dict[str, Any]:
     """Helper to map ISO codes to country metadata."""

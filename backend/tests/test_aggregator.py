@@ -310,3 +310,109 @@ async def test_future_dated_story_is_not_reported_as_newer_than_now(
 
     # Clamped to now, so it is still the freshest thing the country has.
     assert data['NG']['stories'][0]['recency'] == 'breaking'
+
+
+@pytest.fixture
+def mentioning_articles():
+    """Stories whose text names countries without a feed of their own."""
+    now = datetime.now(timezone.utc)
+    return [
+        Article(title='Russia signals new talks', summary='Officials in Moscow spoke.',
+                link='http://t/ru', source='Test Feed 1', published='2025-01-01',
+                published_parsed=now - timedelta(hours=2)),
+        Article(title='Ukrainian forces hold the line', summary='Reported from Kyiv.',
+                link='http://t/ua', source='Test Feed 1', published='2025-01-02',
+                published_parsed=now - timedelta(hours=3)),
+        Article(title='A story about nothing in particular', summary='No places here.',
+                link='http://t/none', source='Test Feed 1', published='2025-01-03',
+                published_parsed=now - timedelta(hours=4)),
+    ]
+
+
+def _one_feed(articles, source='Test Feed 1', url='http://test1.com'):
+    return FeedResult(source=source, url=url, success=True, articles=articles)
+
+
+async def _aggregate(app, feeds, results):
+    """Run a full aggregation against canned feed results."""
+    with patch.dict(app.config, {'RSS_FEEDS': feeds}):
+        with patch('app.services.aggregator.RSSReader') as MockReader:
+            MockReader.return_value.fetch_all_feeds = AsyncMock(return_value=results)
+            with patch('app.services.aggregator.cache') as mock_cache:
+                mock_cache.get.return_value = None
+                return await get_globe_data()
+
+
+@pytest.mark.asyncio
+async def test_mentions_are_keyed_by_iso_numeric_with_links_not_stories(
+    app, mock_feed_data, mentioning_articles
+):
+    data = await _aggregate(app, mock_feed_data, [_one_feed(mentioning_articles)])
+
+    entry = data['_mentions']['643']
+    assert entry['count'] == len(entry['links'])
+    assert all(isinstance(link, str) for link in entry['links'])
+    assert entry['atlas_name'] == 'Russia'
+
+
+@pytest.mark.asyncio
+async def test_every_mentioned_link_resolves_to_a_story_in_the_payload(
+    app, mock_feed_data, mentioning_articles
+):
+    data = await _aggregate(app, mock_feed_data, [_one_feed(mentioning_articles)])
+
+    known = {s['link'] for k, c in data.items()
+             if not k.startswith('_') for s in c['stories']}
+    for entry in data['_mentions'].values():
+        assert set(entry['links']) <= known
+
+
+@pytest.mark.asyncio
+async def test_the_same_link_from_two_feeds_counts_once(app, mock_feed_data):
+    """Overlapping Guardian feeds deliver one article twice."""
+    now = datetime.now(timezone.utc)
+    shared = dict(title='Russia signals new talks', summary='Talks in Moscow.',
+                  link='http://t/shared', published='2025-01-01',
+                  published_parsed=now - timedelta(hours=1))
+
+    data = await _aggregate(app, mock_feed_data, [
+        _one_feed([Article(source='Test Feed 1', **shared)]),
+        _one_feed([Article(source='Test Feed 2', **shared)],
+                  source='Test Feed 2', url='http://test2.com'),
+    ])
+
+    assert data['_mentions']['643']['count'] == 1
+
+
+@pytest.mark.asyncio
+async def test_payload_is_well_formed_when_nothing_matches(
+    app, mock_feed_data, mock_articles
+):
+    """An empty map, not a missing key: the globe reads it on every load."""
+    data = await _aggregate(app, mock_feed_data, [_one_feed(mock_articles)])
+
+    assert data['_mentions'] == {}
+
+
+@pytest.mark.asyncio
+async def test_names_cover_every_gazetteer_country(
+    app, mock_feed_data, mock_articles
+):
+    data = await _aggregate(app, mock_feed_data, [_one_feed(mock_articles)])
+
+    assert len(data['_names']) == 174
+    assert data['_names']['624'] == 'Guinea-Bissau'
+
+
+@pytest.mark.asyncio
+async def test_underscore_keys_are_not_counted_as_countries(
+    app, mock_feed_data, mentioning_articles
+):
+    """_meta was filtered by exact match in two places; _mentions broke both."""
+    data = await _aggregate(app, mock_feed_data, [
+        _one_feed(mentioning_articles),
+        _one_feed([], source='Test Feed 2', url='http://test2.com'),
+    ])
+
+    assert data['_meta']['total_countries'] == 2
+    assert 'story_count' not in data['_mentions']
