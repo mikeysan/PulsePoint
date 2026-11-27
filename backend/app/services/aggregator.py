@@ -141,7 +141,15 @@ async def get_globe_data() -> Dict[str, Any]:
                 'recency': recency  # Add recency category
             })
             
+    globe_data['_mentions'] = mentions
+    globe_data['_names'] = {
+        iso: entry['display_name'] for iso, entry in gazetteer.items()
+    }
+
     # 5. Final cleanups (counts, sorting, etc.)
+    # Assembled above the cleanup pass on purpose: the loop and the country
+    # count below both have to skip every underscore key, and putting them
+    # here is what makes that filter load-bearing rather than decorative.
     total_stories = 0
     for iso, country_data in globe_data.items():
         if iso.startswith('_'):
@@ -168,10 +176,6 @@ async def get_globe_data() -> Dict[str, Any]:
         )
         globe_data['_meta']['total_stories'] = total_stories
 
-    globe_data['_mentions'] = mentions
-    globe_data['_names'] = {
-        iso: entry['display_name'] for iso, entry in gazetteer.items()
-    }
         
     # 6. Cache the result
     # Cache duration: 5-10 minutes (300-600s). Config has CACHE_RSS_TIMEOUT (600s)
