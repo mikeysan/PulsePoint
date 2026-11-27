@@ -718,3 +718,26 @@ class TestGlobeCoverageAccessibility:
 
         help_text = await page.inner_text('#keyboard-help')
         assert 'coverage' in help_text.lower()
+
+
+@pytest.mark.asyncio
+class TestGlobeConsoleIsClean:
+    """A swallowed error is how the globe hid a temporal-dead-zone
+    ReferenceError on every page load until 2e9abee."""
+
+    async def test_both_views_load_without_console_errors(
+        self, page: "Page", base_url: str
+    ):
+        problems = []
+        page.on('console', lambda m: problems.append(('console', m.text))
+                if m.type == 'error' else None)
+        page.on('pageerror', lambda e: problems.append(('pageerror', str(e))))
+
+        await page.goto(base_url, wait_until="networkidle")
+        await page.wait_for_selector('path.country', state='attached', timeout=30000)
+        await page.click('#view-coverage')
+        await page.wait_for_timeout(1500)
+        await page.click('#view-sources')
+        await page.wait_for_timeout(1500)
+
+        assert problems == []
