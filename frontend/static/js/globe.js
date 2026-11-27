@@ -1311,7 +1311,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!str) return '';
         const div = document.createElement('div');
         div.appendChild(document.createTextNode(str));
-        return div.innerHTML;
+
+        // A text node's innerHTML escapes & < > but leaves quotes alone,
+        // and every caller here drops the result inside an HTML attribute
+        // — data-title, href, aria-label. Story text is whatever the feeds
+        // serve, and bleach.clean(tags=[]) leaves a double quote intact
+        // server-side, so without this a title can close the attribute and
+        // add its own.
+        return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     function extractDomain(url) {

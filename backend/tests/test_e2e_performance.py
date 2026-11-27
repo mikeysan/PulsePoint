@@ -741,3 +741,57 @@ class TestGlobeConsoleIsClean:
         await page.wait_for_timeout(1500)
 
         assert problems == []
+
+
+@pytest.mark.asyncio
+class TestDrawerEscaping:
+    """Story text is third-party: it comes from whatever the feeds serve."""
+
+    async def test_a_quote_in_a_title_cannot_break_out_of_an_attribute(
+        self, page: "Page", base_url: str
+    ):
+        """bleach.clean(tags=[]) leaves a double quote intact server-side,
+        and the card interpolates titles into data-title="...". Without
+        escaping the quote, a feed can add its own attributes."""
+        payload = requests.get(f"{base_url}/api/globe-data", timeout=30).json()
+        iso, record = max(
+            payload['_mentions'].items(), key=lambda kv: kv[1]['count']
+        )
+        target = record['links'][0]
+        evil = 'Breaking" onmouseover="window.__pwned=1'
+
+        async def inject(route):
+            response = await route.fetch()
+            body = await response.json()
+            for key, country in body.items():
+                if key.startswith('_'):
+                    continue
+                for story in country['stories']:
+                    if story['link'] == target:
+                        story['title'] = evil
+            await route.fulfill(json=body)
+
+        await page.route('**/api/globe-data', inject)
+        await page.goto(base_url, wait_until="networkidle")
+        await page.wait_for_selector('path.country', state='attached', timeout=30000)
+        await page.click('#view-coverage')
+        await page.evaluate("""
+            (iso) => [...document.querySelectorAll('path.country')]
+                .find(p => p.__data__ && p.__data__.id === iso)
+                .dispatchEvent(new MouseEvent('click', {bubbles: true}))
+        """, iso)
+        await page.wait_for_selector('#sideDrawer.active', timeout=15000)
+
+        injected = await page.evaluate(
+            "() => document.querySelectorAll('#drawerContent [onmouseover]').length"
+        )
+        assert injected == 0, 'a feed title injected an event handler'
+
+        # And the title must survive intact rather than being truncated at
+        # the quote.
+        assert await page.evaluate(
+            "(t) => !!document.querySelector(`#drawerContent [data-title]`)"
+            " && [...document.querySelectorAll('#drawerContent [data-title]')]"
+            ".some(el => el.getAttribute('data-title') === t)", evil
+        ), 'title did not survive escaping intact'
+
