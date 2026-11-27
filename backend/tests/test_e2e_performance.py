@@ -10,6 +10,7 @@ tests skip when either the server or the Playwright browsers are absent.
     playwright install chromium
 """
 import os
+import re
 
 import pytest
 import pytest_asyncio
@@ -368,3 +369,121 @@ class TestGlobeCountryNames:
 
         label = await page.inner_text('#globe-tooltip')
         assert label.strip() == 'Guinea-Bissau'
+
+
+@pytest.mark.asyncio
+class TestGlobeCoverageView:
+    """The second globe view: countries filled by how often stories mention
+    them, rather than beacons at the feeds' own coordinates."""
+
+    async def _load(self, page, base_url):
+        await page.goto(base_url, wait_until="networkidle")
+        await page.wait_for_selector('path.country', state='attached', timeout=30000)
+
+    @staticmethod
+    def _mentions(base_url):
+        payload = requests.get(f"{base_url}/api/globe-data", timeout=30).json()
+        return payload['_mentions']
+
+    FILL_OF = """
+        (iso) => [...document.querySelectorAll('path.country')]
+            .find(p => p.__data__ && p.__data__.id === iso)
+            ?.getAttribute('fill')
+    """
+
+    async def test_toggling_to_coverage_fills_countries_and_hides_beacons(
+        self, page: "Page", base_url: str
+    ):
+        await self._load(page, base_url)
+        await page.click('#view-coverage')
+
+        assert await page.get_attribute('#globe-container', 'data-view') == 'coverage'
+
+        beacons_shown = await page.evaluate(
+            "() => getComputedStyle(document.querySelector('.beacon-group')).display"
+        )
+        assert beacons_shown == 'none'
+
+        filled = await page.evaluate("""
+            () => [...document.querySelectorAll('path.country')]
+                .filter(p => p.getAttribute('fill') !== '#334155').length
+        """)
+        assert filled >= 20, f'only {filled} countries filled'
+
+    async def test_fill_tracks_mention_count(self, page: "Page", base_url: str):
+        await self._load(page, base_url)
+        await page.click('#view-coverage')
+
+        ranked = sorted(self._mentions(base_url).items(),
+                        key=lambda kv: kv[1]['count'], reverse=True)
+        top = await page.evaluate(self.FILL_OF, ranked[0][0])
+        bottom = await page.evaluate(self.FILL_OF, ranked[-1][0])
+
+        assert top and bottom
+        assert top != bottom, f'both {top} for {ranked[0][1]["count"]} vs {ranked[-1][1]["count"]} mentions'
+
+    async def test_the_coverage_legend_says_whose_attention_this_is(
+        self, page: "Page", base_url: str
+    ):
+        """Anti-goal: the map must not read as 'where news is happening'."""
+        await self._load(page, base_url)
+        await page.click('#view-coverage')
+
+        caption = await page.inner_text('#legend-caption')
+        assert caption.strip() == 'Where your sources are looking'
+
+    async def test_the_stats_chip_reports_how_many_stories_were_placed(
+        self, page: "Page", base_url: str
+    ):
+        """Anti-goal: counts are mentions, and the unplaced share is visible."""
+        await self._load(page, base_url)
+        await page.click('#view-coverage')
+
+        stats = await page.inner_text('#globe-stats')
+        assert re.search(r'\d+ countries mentioned .+ \d+ of \d+ stories placed', stats)
+
+    async def test_hovering_a_filled_country_shows_its_mention_count(
+        self, page: "Page", base_url: str
+    ):
+        await self._load(page, base_url)
+        await page.click('#view-coverage')
+
+        iso = next(iter(self._mentions(base_url)))
+        tooltip = await page.evaluate("""
+            (iso) => {
+                const path = [...document.querySelectorAll('path.country')]
+                    .find(p => p.__data__ && p.__data__.id === iso);
+                path.dispatchEvent(new MouseEvent('mouseover', {
+                    bubbles: true, clientX: 600, clientY: 400
+                }));
+                return document.getElementById('globe-tooltip').innerText;
+            }
+        """, iso)
+        assert 'mention' in tooltip.lower()
+
+    async def test_the_chosen_view_survives_a_reload(self, page: "Page", base_url: str):
+        await self._load(page, base_url)
+        await page.click('#view-coverage')
+        await self._load(page, base_url)
+
+        assert await page.get_attribute('#globe-container', 'data-view') == 'coverage'
+
+    async def test_coverage_falls_back_to_sources_with_an_empty_mentions_map(
+        self, page: "Page", base_url: str
+    ):
+        """A stale service-worker payload is the likely cause. Falling back
+        beats rendering a globe with nothing on it and no explanation."""
+        await page.add_init_script(
+            "localStorage.setItem('pulsepoint-globe-view', 'coverage')"
+        )
+
+        async def strip_mentions(route):
+            response = await route.fetch()
+            payload = await response.json()
+            payload['_mentions'] = {}
+            await route.fulfill(json=payload)
+
+        await page.route('**/api/globe-data', strip_mentions)
+        await self._load(page, base_url)
+
+        assert await page.get_attribute('#globe-container', 'data-view') == 'sources'

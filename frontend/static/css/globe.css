@@ -344,6 +344,63 @@
     padding-left: 0.75rem;
 }
 
+.view-toggle {
+    display: flex;
+    background: rgba(15, 23, 42, 0.8);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.view-button {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-family: 'Inter', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 0.5rem 0.9rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.view-button:hover {
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.view-button.active {
+    color: var(--text-primary);
+    background: rgba(59, 130, 246, 0.25);
+}
+
+.view-button:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+}
+
+.globe-stats {
+    display: block;
+    margin-top: 0.2rem;
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    opacity: 0.85;
+}
+
+.legend-caption {
+    color: var(--text-secondary);
+    font-size: 0.68rem;
+    font-style: italic;
+    margin: 0.4rem 0 0 0;
+    max-width: 14rem;
+}
+
+.legend-caption:empty {
+    display: none;
+}
+
 .legend-note {
     color: var(--text-secondary);
     font-size: 0.7rem;
@@ -491,6 +548,16 @@ body {
     left: 20px;
     z-index: 10;
     font-family: 'Inter', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.globe-nav-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
 }
 
 .globe-nav-link {
@@ -1079,7 +1146,7 @@ body {
 
 .keyboard-help-button {
     position: fixed;
-    bottom: 60px;
+    bottom: 112px;
     left: 20px;
     width: 44px;
     height: 44px;

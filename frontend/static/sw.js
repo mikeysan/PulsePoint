@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pulsepoint-v2';
+const CACHE_NAME = 'pulsepoint-v3';
 const ASSETS_TO_CACHE = [
     '/',
     '/static/css/style.min.css',

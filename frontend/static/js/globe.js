@@ -66,6 +66,32 @@ document.addEventListener('DOMContentLoaded', async () => {
         return countryNames[id];
     }
 
+    /**
+     * Mention record for a country, or undefined if nothing named it.
+     *
+     * @param {string} id - ISO 3166-1 numeric code.
+     * @returns {{count: number, links: string[], atlas_name: string}|undefined}
+     */
+    function mentionsFor(id) {
+        return mentions[id];
+    }
+
+    /**
+     * Fill scale for the coverage view, rebuilt from the current payload.
+     *
+     * Sequential over mention count rather than banded: coverage answers
+     * "how much attention", which is a volume question, where the beacons'
+     * colour answers "how recently", which is not.
+     *
+     * @returns {function(number): string}
+     */
+    function coverageScale() {
+        const counts = Object.values(mentions).map(m => m.count);
+        return d3.scaleSequential()
+            .domain([0, d3.max(counts) || 1])
+            .interpolator(d3.interpolateYlOrRd);
+    }
+
     function activityOf(country) {
         const newest = country && country.newest_published;
         const ageMinutes = newest
@@ -104,6 +130,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     // carry disagreed with the atlas on 11 of 174 names and had 624 as
     // Timor-Leste, which is Guinea-Bissau.
     let countryNames = {};
+
+    // Countries named in story text, keyed by the same ISO numeric id,
+    // each with a mention count and the links that produced it.
+    let mentions = {};
+
+    // 'sources' draws beacons where the feeds are; 'coverage' fills the
+    // countries the stories talk about. They swap rather than overlay:
+    // both want the fill channel.
+    const VIEW_STORAGE_KEY = 'pulsepoint-globe-view';
+    const BASE_LAND_FILL = '#334155';
+    let currentView = 'sources';
     let flyToTimer = null;
 
     // Declared here rather than beside the keyboard handler that reads it.
@@ -372,6 +409,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             globeMetadata = apiResponse._meta || {};
             countryNames = apiResponse._names || {};
+            mentions = apiResponse._mentions || {};
 
             // Every underscore key is payload metadata. Filtering only
             // '_meta' by name turned each new one into a country with no
@@ -424,16 +462,30 @@ document.addEventListener('DOMContentLoaded', async () => {
             .attr('class', 'country')
             .style('transition', 'fill 0.2s')
             .on('mouseover', function (event, d) {
-                d3.select(this).attr('fill', '#475569');
-                const name = countryName(d.id);
-                if (name) showCountryLabel(event, name);
+                d3.select(this).attr('fill', d3.color(landFill(d)).brighter(0.4));
+                showCountryLabel(event, d);
             })
-            .on('mouseout', function () {
-                d3.select(this).attr('fill', '#334155');
+            .on('mouseout', function (event, d) {
+                d3.select(this).attr('fill', landFill(d));
                 hideTooltip();
             });
 
         renderBeacons();
+
+        document.querySelectorAll('.view-button').forEach(button => {
+            button.addEventListener('click', () => {
+                setView(button.id === 'view-coverage' ? 'coverage' : 'sources');
+            });
+        });
+
+        let storedView = null;
+        try {
+            storedView = localStorage.getItem(VIEW_STORAGE_KEY);
+        } catch (e) {
+            // Private browsing: start on the default view.
+        }
+        setView(storedView === 'coverage' ? 'coverage' : 'sources', false);
+
         scheduleRedraw();
     } catch (error) {
         console.error('Failed to load globe data:', error);
@@ -532,12 +584,91 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     /**
+     * Show one of the two globe views.
+     *
+     * @param {string} name - 'sources' or 'coverage'.
+     * @param {boolean} [persist] - Remember the choice for next load.
+     */
+    function setView(name, persist = true) {
+        // Coverage with nothing to draw is a blank globe and no
+        // explanation. The likeliest cause is a service worker serving a
+        // payload from before this view existed, so fall back rather than
+        // show an empty map.
+        const view = (name === 'coverage' && Object.keys(mentions).length > 0)
+            ? 'coverage'
+            : 'sources';
+
+        currentView = view;
+
+        const container = document.getElementById('globe-container');
+        if (container) container.setAttribute('data-view', view);
+
+        gBeacons.style('display', view === 'coverage' ? 'none' : null);
+
+        if (view === 'coverage') {
+            const fill = coverageScale();
+            gLand.selectAll('path.country')
+                .attr('fill', d => {
+                    const record = mentionsFor(d.id);
+                    return record ? fill(record.count) : BASE_LAND_FILL;
+                });
+        } else {
+            gLand.selectAll('path.country').attr('fill', BASE_LAND_FILL);
+        }
+
+        document.querySelectorAll('.view-button').forEach(button => {
+            const isActive = button.id === `view-${view}`;
+            button.setAttribute('aria-pressed', String(isActive));
+            button.classList.toggle('active', isActive);
+        });
+
+        if (persist) {
+            try {
+                localStorage.setItem(VIEW_STORAGE_KEY, view);
+            } catch (e) {
+                // Private browsing: the view simply will not persist.
+            }
+        }
+
+        renderLegend();
+        updateTimestampDisplay();
+    }
+
+    /**
      * Fill the legend from ACTIVITY_BANDS so it always matches the beacons.
      */
     function renderLegend() {
         const items = document.getElementById('volume-legend-items');
         if (!items) return;
 
+        const title = document.getElementById('legend-title');
+        const note = document.getElementById('legend-note');
+        const caption = document.getElementById('legend-caption');
+
+        if (currentView === 'coverage') {
+            const counts = Object.values(mentions).map(m => m.count);
+            const max = d3.max(counts) || 1;
+            const fill = coverageScale();
+            const steps = [1, Math.round(max / 2), max]
+                .filter((v, i, all) => v > 0 && all.indexOf(v) === i);
+
+            if (title) title.textContent = 'Mentions';
+            items.innerHTML = steps.map(step => `
+                <div class="legend-item">
+                    <span class="legend-color" style="background:${fill(step)};"></span>
+                    <span class="legend-label">${step}</span>
+                    <span class="legend-hint">${step === 1 ? 'story' : 'stories'}</span>
+                </div>
+            `).join('');
+            if (note) note.textContent = 'Unmentioned countries stay unfilled';
+            // The anglophone feeds make this map brightest over the
+            // anglophone world. Say so, rather than letting it read as a
+            // claim about where news happens.
+            if (caption) caption.textContent = 'Where your sources are looking';
+            return;
+        }
+
+        if (title) title.textContent = 'Latest story';
         items.innerHTML = ACTIVITY_BANDS.map(band => `
             <div class="legend-item">
                 <span class="legend-color" style="background:${band.color};"></span>
@@ -545,6 +676,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <span class="legend-hint">${band.hint}</span>
             </div>
         `).join('');
+        if (note) note.textContent = 'Height & size = story count';
+        if (caption) caption.textContent = '';
     }
 
     function redraw() {
@@ -682,8 +815,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function updateTimestampDisplay() {
-        const timestampEl = document.getElementById('globe-timestamp');
-        if (!timestampEl || !globeMetadata.last_updated) return;
+        if (!globeMetadata.last_updated) return;
 
         const lastUpdated = new Date(globeMetadata.last_updated);
         const now = new Date();
@@ -700,14 +832,30 @@ document.addEventListener('DOMContentLoaded', async () => {
             timeText = `Updated ${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
         }
 
-        timestampEl.textContent = timeText;
+        const updatedEl = document.getElementById('globe-updated');
+        if (updatedEl) updatedEl.textContent = timeText;
 
-        if (globeMetadata.total_countries !== undefined) {
-            timestampEl.setAttribute(
-                'data-stats',
-                `${globeMetadata.total_countries} countries • ${globeMetadata.total_stories} stories`
-            );
+        const statsEl = document.getElementById('globe-stats');
+        if (!statsEl || globeMetadata.total_countries === undefined) return;
+
+        if (currentView === 'coverage') {
+            // Mentions, not stories: a country's number is how often it was
+            // named, and more than half the stories name no country at all.
+            // Showing the placed share keeps that visible.
+            const placed = new Set();
+            Object.values(mentions).forEach(record => {
+                record.links.forEach(link => placed.add(link));
+            });
+
+            statsEl.textContent =
+                `${Object.keys(mentions).length} countries mentioned • `
+                + `${placed.size} of ${globeMetadata.total_stories} stories placed`;
+            return;
         }
+
+        statsEl.textContent =
+            `${globeMetadata.total_countries} countries • `
+            + `${globeMetadata.total_stories} stories`;
     }
 
     function updateVisibleCountries() {
@@ -1073,11 +1221,32 @@ document.addEventListener('DOMContentLoaded', async () => {
         tooltip.style('opacity', 0);
     }
 
-    function showCountryLabel(event, name) {
+    /**
+     * The resting fill for a country path in the current view.
+     *
+     * @param {Object} d - TopoJSON feature.
+     * @returns {string}
+     */
+    function landFill(d) {
+        if (currentView !== 'coverage') return BASE_LAND_FILL;
+
+        const record = mentionsFor(d.id);
+        return record ? coverageScale()(record.count) : BASE_LAND_FILL;
+    }
+
+    function showCountryLabel(event, d) {
+        const name = countryName(d.id);
         if (!name) return;
+
+        const record = currentView === 'coverage' ? mentionsFor(d.id) : null;
+        const detail = record
+            ? `<br/><span style="font-size:0.8em; color:#ccc;">${record.count} `
+              + `${record.count === 1 ? 'mention' : 'mentions'}</span>`
+            : '';
+
         tooltip
             .style('opacity', 0)
-            .html(`<strong>${name}</strong>`);
+            .html(`<strong>${name}</strong>${detail}`);
 
         positionTooltip(event);
     }
