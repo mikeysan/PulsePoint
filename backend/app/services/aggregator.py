@@ -53,6 +53,10 @@ async def get_globe_data() -> Dict[str, Any]:
     # 4. Aggregate & Transform
     globe_data = {}
 
+    # Newest story per country, kept as datetimes while aggregating and
+    # serialised below. The globe's beacon colour is driven by its age.
+    newest_published: Dict[str, datetime] = {}
+
     # Add metadata
     globe_data['_meta'] = {
         'last_updated': fetch_time.isoformat(),
@@ -84,6 +88,8 @@ async def get_globe_data() -> Dict[str, Any]:
                 'lat': config['lat'],
                 'lng': config['lng'],
                 'story_count': 0,
+                'breaking_count': 0,
+                'newest_published': None,
                 'stories': []
             }
         
@@ -91,7 +97,25 @@ async def get_globe_data() -> Dict[str, Any]:
         # FeedResult.articles contains Article objects. We need to serialize them for JSON.
         for article in result.articles:
             # Calculate recency category
-            recency = _calculate_recency(article.published_parsed if hasattr(article, 'published_parsed') and article.published_parsed else None)
+            published_utc = _to_utc(getattr(article, 'published_parsed', None))
+
+            # Publishers do stamp entries ahead of real time — Punch Nigeria
+            # currently does it on every entry, by up to an hour. Left alone,
+            # that country's newest story sits permanently in the future and
+            # its beacon never cools. Nothing can be published later than now.
+            if published_utc and published_utc > fetch_time:
+                published_utc = fetch_time
+
+            recency = _calculate_recency(published_utc)
+
+            if recency == 'breaking':
+                globe_data[country_iso]['breaking_count'] += 1
+
+            if published_utc and (
+                country_iso not in newest_published
+                or published_utc > newest_published[country_iso]
+            ):
+                newest_published[country_iso] = published_utc
 
             globe_data[country_iso]['stories'].append({
                 'title': article.title,
@@ -110,6 +134,9 @@ async def get_globe_data() -> Dict[str, Any]:
 
         country_data['story_count'] = len(country_data['stories'])
         total_stories += country_data['story_count']
+
+        if iso in newest_published:
+            country_data['newest_published'] = newest_published[iso].isoformat()
 
         # Stories with recency 'breaking' come first, then 'recent', then 'old';
         # newest first within each group. Both keys sort descending under
@@ -253,6 +280,31 @@ def _get_country_details(iso_code: str) -> Dict[str, Any]:
     }
     
     return data.get(iso_code, defaults)
+
+
+def _to_utc(published_date: datetime) -> datetime:
+    """
+    Normalise a parsed feed date to an aware UTC datetime.
+
+    Feeds are not required to carry an offset, and dateutil returns a naive
+    datetime when one is missing. Comparing that against an aware 'now'
+    raises TypeError, which previously failed the whole aggregation. A
+    missing offset is read as UTC, which is the convention RSS dates follow
+    when they omit one.
+
+    Args:
+        published_date: Parsed publication date, or None
+
+    Returns:
+        datetime: Aware UTC datetime, or None if there was no date
+    """
+    if not published_date:
+        return None
+
+    if published_date.tzinfo is None:
+        return published_date.replace(tzinfo=timezone.utc)
+
+    return published_date.astimezone(timezone.utc)
 
 
 def _calculate_recency(published_date: datetime) -> str:

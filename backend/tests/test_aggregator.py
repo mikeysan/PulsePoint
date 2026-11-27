@@ -180,3 +180,133 @@ async def test_globe_stories_sorted_by_recency_then_newest(
 
     recencies = [s['recency'] for s in data['NG']['stories']]
     assert recencies == ['breaking', 'breaking', 'recent', 'old']
+
+
+@pytest.mark.asyncio
+async def test_country_carries_breaking_count(
+    app, mock_feed_data, mixed_recency_articles
+):
+    """The globe colours a country by urgency, so the count must reach it."""
+    with patch.dict(app.config, {'RSS_FEEDS': mock_feed_data}):
+        with patch('app.services.aggregator.RSSReader') as MockReader:
+            MockReader.return_value.fetch_all_feeds = AsyncMock(return_value=[
+                FeedResult(source='Test Feed 1', url='http://test1.com',
+                           success=True, articles=mixed_recency_articles),
+            ])
+
+            with patch('app.services.aggregator.cache') as mock_cache:
+                mock_cache.get.return_value = None
+
+                data = await get_globe_data()
+
+    # The fixture holds two breaking, one recent, one old.
+    assert data['NG']['breaking_count'] == 2
+
+
+@pytest.mark.asyncio
+async def test_country_carries_newest_published_as_utc_iso(
+    app, mock_feed_data, mixed_recency_articles
+):
+    """Beacon colour is driven by the age of the newest story."""
+    with patch.dict(app.config, {'RSS_FEEDS': mock_feed_data}):
+        with patch('app.services.aggregator.RSSReader') as MockReader:
+            MockReader.return_value.fetch_all_feeds = AsyncMock(return_value=[
+                FeedResult(source='Test Feed 1', url='http://test1.com',
+                           success=True, articles=mixed_recency_articles),
+            ])
+
+            with patch('app.services.aggregator.cache') as mock_cache:
+                mock_cache.get.return_value = None
+
+                data = await get_globe_data()
+
+    newest = datetime.fromisoformat(data['NG']['newest_published'])
+    assert newest.tzinfo is not None, 'timestamp must be unambiguous'
+
+    # 'Breaking newer' in the fixture, published ten minutes ago.
+    expected = datetime.now(timezone.utc) - timedelta(minutes=10)
+    assert abs((newest - expected).total_seconds()) < 5
+
+
+@pytest.mark.asyncio
+async def test_country_without_dated_stories_reports_no_newest(
+    app, mock_feed_data, mock_articles
+):
+    """Feeds whose entries carry no parseable date must not fake freshness."""
+    with patch.dict(app.config, {'RSS_FEEDS': mock_feed_data}):
+        with patch('app.services.aggregator.RSSReader') as MockReader:
+            MockReader.return_value.fetch_all_feeds = AsyncMock(return_value=[
+                FeedResult(source='Test Feed 1', url='http://test1.com',
+                           success=True, articles=mock_articles),
+            ])
+
+            with patch('app.services.aggregator.cache') as mock_cache:
+                mock_cache.get.return_value = None
+
+                data = await get_globe_data()
+
+    assert data['NG']['newest_published'] is None
+    assert data['NG']['breaking_count'] == 0
+
+
+@pytest.mark.asyncio
+async def test_story_published_without_timezone_does_not_break_aggregation(
+    app, mock_feed_data
+):
+    """A tz-less pubDate is treated as UTC rather than raising."""
+    naive_recent = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=10)
+    articles = [
+        Article(title='No offset', link='http://t/n', summary='...',
+                source='Test Feed 1', published='Mon, 24 Nov 2025 10:00:00',
+                published_parsed=naive_recent),
+    ]
+
+    with patch.dict(app.config, {'RSS_FEEDS': mock_feed_data}):
+        with patch('app.services.aggregator.RSSReader') as MockReader:
+            MockReader.return_value.fetch_all_feeds = AsyncMock(return_value=[
+                FeedResult(source='Test Feed 1', url='http://test1.com',
+                           success=True, articles=articles),
+            ])
+
+            with patch('app.services.aggregator.cache') as mock_cache:
+                mock_cache.get.return_value = None
+
+                data = await get_globe_data()
+
+    assert data['NG']['stories'][0]['recency'] == 'breaking'
+    assert data['NG']['breaking_count'] == 1
+
+
+@pytest.mark.asyncio
+async def test_future_dated_story_is_not_reported_as_newer_than_now(
+    app, mock_feed_data
+):
+    """Publishers do stamp entries ahead of real time.
+
+    Punch Nigeria future-dates every entry by up to an hour, which would
+    otherwise leave the country's newest_published permanently in the
+    future. A story cannot have been published later than now.
+    """
+    articles = [
+        Article(title='Ahead of the clock', link='http://t/f', summary='...',
+                source='Test Feed 1', published='Fri, 27 Nov 2026 18:39:26 +0000',
+                published_parsed=datetime.now(timezone.utc) + timedelta(minutes=57)),
+    ]
+
+    with patch.dict(app.config, {'RSS_FEEDS': mock_feed_data}):
+        with patch('app.services.aggregator.RSSReader') as MockReader:
+            MockReader.return_value.fetch_all_feeds = AsyncMock(return_value=[
+                FeedResult(source='Test Feed 1', url='http://test1.com',
+                           success=True, articles=articles),
+            ])
+
+            with patch('app.services.aggregator.cache') as mock_cache:
+                mock_cache.get.return_value = None
+
+                data = await get_globe_data()
+
+    newest = datetime.fromisoformat(data['NG']['newest_published'])
+    assert newest <= datetime.now(timezone.utc), 'timestamp claims the future'
+
+    # Clamped to now, so it is still the freshest thing the country has.
+    assert data['NG']['stories'][0]['recency'] == 'breaking'

@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PulsePoint - World View</title>
 
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
+
     <!-- PulsePoint Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 
@@ -115,21 +117,13 @@
         </button>
     </nav>
 
-    <!-- Volume Legend -->
-    <div id="volume-legend" class="volume-legend" role="legend" aria-label="Story volume legend">
-        <h4>News Volume</h4>
-        <div class="legend-item">
-            <span class="legend-color high"></span>
-            <span class="legend-label">High (15+)</span>
-        </div>
-        <div class="legend-item">
-            <span class="legend-color medium"></span>
-            <span class="legend-label">Medium (8-14)</span>
-        </div>
-        <div class="legend-item">
-            <span class="legend-color low"></span>
-            <span class="legend-label">Low (1-7)</span>
-        </div>
+    <!-- Beacon key. The colour bands are rendered by renderLegend() in
+         globe.js from the same ACTIVITY_BANDS the beacons use, so the two
+         cannot drift apart. ('legend' is not an ARIA role; 'group' is.) -->
+    <div id="volume-legend" class="volume-legend" role="group" aria-label="Beacon colour and height key">
+        <h4>Latest story</h4>
+        <div id="volume-legend-items"></div>
+        <p class="legend-note">Height &amp; size = story count</p>
     </div>
 
     <!-- Keyboard Help Button -->

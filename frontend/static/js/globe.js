@@ -80,10 +80,71 @@ document.addEventListener('DOMContentLoaded', async () => {
         "887":"Yemen","894":"Zambia"
     };
 
+    // Beacon encoding: two independent channels.
+    //
+    // Height and cap area carry volume. They are scaled against the largest
+    // country in the current payload, so nothing saturates as feeds are
+    // added or removed.
+    //
+    // Colour carries freshness — how long ago this country's newest story
+    // arrived. Story count cannot drive colour: it is a function of how many
+    // feeds are configured per country, so it barely moves between refreshes.
+    //
+    // Bands run bright-warm to dim-cool, and are the single source for the
+    // beacon fill, the tooltip badge, the drawer summary and the legend.
+    const ACTIVITY_BANDS = [
+        { label: 'Live', maxAgeMinutes: 30, color: '#fb7185', textColor: '#0f172a', hint: '< 30m' },
+        { label: 'Active', maxAgeMinutes: 180, color: '#fbbf24', textColor: '#0f172a', hint: '< 3h' },
+        { label: 'Today', maxAgeMinutes: 1440, color: '#94a3b8', textColor: '#0f172a', hint: '< 24h' },
+        { label: 'Quiet', maxAgeMinutes: Infinity, color: '#475569', textColor: '#f8fafc', hint: 'older' }
+    ];
+
+    /**
+     * Freshness band for a country, from the age of its newest story.
+     *
+     * @param {Object} country - A country record from /api/globe-data.
+     * @returns {{ageMinutes: number, label: string, color: string, textColor: string}}
+     */
+    function activityOf(country) {
+        const newest = country && country.newest_published;
+        const ageMinutes = newest
+            ? (Date.now() - new Date(newest).getTime()) / 60000
+            : Infinity;
+
+        const band = ACTIVITY_BANDS.find(b => ageMinutes < b.maxAgeMinutes)
+            || ACTIVITY_BANDS[ACTIVITY_BANDS.length - 1];
+
+        return {
+            ageMinutes,
+            label: band.label,
+            color: band.color,
+            textColor: band.textColor
+        };
+    }
+
+    /**
+     * How long ago a country's newest story arrived, for display.
+     *
+     * @param {Object} country - A country record from /api/globe-data.
+     * @returns {string}
+     */
+    function newestStoryText(country) {
+        if (!country || !country.newest_published) return 'no dated stories';
+        return window.PulsePointTime.formatRelativeTime(country.newest_published, true);
+    }
+
     // State
     let globeData = {};
     let globeMetadata = {};
     let flyToTimer = null;
+
+    // Declared here rather than beside the keyboard handler that reads it.
+    // The first render happens earlier in this module body, and its
+    // redraw() -> updateVisibleCountries() assigns this, which hit the
+    // temporal dead zone and threw on every page load. The init block
+    // swallowed the error, so the globe drew but logged a misleading
+    // "Failed to load globe data" and skipped its first scheduleRedraw().
+    let visibleCountries = [];
 
     // Respect OS-level motion preference (WCAG 2.3.3)
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -421,18 +482,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             properties: d
         }));
 
-        const getColor = (count) => {
-            if (count >= 15) return '#ef4444';
-            if (count >= 8) return '#f59e0b';
-            return '#22c55e';
-        };
+        // Rebuilt from the payload on every render. Height is read as a
+        // length, so it scales linearly; the cap is read as an area, so its
+        // radius scales by the square root.
+        const maxStories = d3.max(beacons, d => d.properties.story_count) || 1;
+        const stickHeight = d3.scaleLinear().domain([0, maxStories]).range([10, 72]);
+        const capRadius = d3.scaleSqrt().domain([0, maxStories]).range([2.5, 11]);
 
-        const getHoverColor = (count) => {
-            const base = getColor(count);
-            if (base === '#ef4444') return '#f87171';
-            if (base === '#f59e0b') return '#fbbf24';
-            return '#4ade80';
-        };
+        const beaconTop = d => -stickHeight(d.properties.story_count);
+        const beaconColor = d => activityOf(d.properties).color;
 
         const markerGroups = gBeacons.selectAll('g.marker-group')
             .data(beacons)
@@ -444,14 +502,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 syncRotationState();
                 showTooltip(event, d.properties);
                 const cap = d3.select(event.currentTarget).select('.volume-cap');
-                cap.attr('fill', getHoverColor(d.properties.story_count));
+                cap.attr('fill', d3.color(beaconColor(d)).brighter(0.6));
             })
             .on('mouseleave', (event, d) => {
                 pauseState.hover = false;
                 syncRotationState();
                 hideTooltip();
                 const cap = d3.select(event.currentTarget).select('.volume-cap');
-                cap.attr('fill', getColor(d.properties.story_count));
+                cap.attr('fill', beaconColor(d));
             })
             .on('click', (_, d) => {
                 // Clicking a beacon may leave hover stuck if the drawer/backdrop takes over.
@@ -466,14 +524,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Invisible hit-area circle for accessible 44px minimum target size
         markerGroups.append('circle')
             .attr('class', 'hit-area')
-            .attr('cy', d => -Math.min(d.properties.story_count * 2, 60))
+            .attr('cy', beaconTop)
             .attr('r', 22)
             .attr('fill', 'transparent')
             .attr('cursor', 'pointer');
 
         markerGroups.append('circle')
             .attr('r', 4)
-            .attr('fill', d => getColor(d.properties.story_count))
+            .attr('fill', beaconColor)
             .attr('fill-opacity', 0.5);
 
         markerGroups.append('line')
@@ -481,27 +539,44 @@ document.addEventListener('DOMContentLoaded', async () => {
             .attr('x1', 0)
             .attr('y1', 0)
             .attr('x2', 0)
-            .attr('y2', d => -Math.min(d.properties.story_count * 2, 60))
-            .attr('stroke', d => getColor(d.properties.story_count))
+            .attr('y2', beaconTop)
+            .attr('stroke', beaconColor)
             .attr('stroke-width', 1)
             .attr('opacity', 0.7);
 
         markerGroups.append('circle')
             .attr('class', 'volume-cap')
-            .attr('cy', d => -Math.min(d.properties.story_count * 2, 60))
-            .attr('r', d => Math.min(Math.max(d.properties.story_count / 2, 3), 12))
-            .attr('fill', d => getColor(d.properties.story_count))
+            .attr('cy', beaconTop)
+            .attr('r', d => capRadius(d.properties.story_count))
+            .attr('fill', beaconColor)
             .attr('stroke', '#fff')
             .attr('stroke-width', 1)
             .attr('cursor', 'pointer');
 
-        markerGroups.filter(d => d.properties.story_count > 5)
+        markerGroups.filter(d => d.properties.breaking_count > 0)
             .append('circle')
             .attr('class', 'location-pulse')
-            .attr('cy', d => -Math.min(d.properties.story_count * 2, 60))
+            .attr('cy', beaconTop)
             .attr('r', 15);
 
+        renderLegend();
         redraw();
+    }
+
+    /**
+     * Fill the legend from ACTIVITY_BANDS so it always matches the beacons.
+     */
+    function renderLegend() {
+        const items = document.getElementById('volume-legend-items');
+        if (!items) return;
+
+        items.innerHTML = ACTIVITY_BANDS.map(band => `
+            <div class="legend-item">
+                <span class="legend-color" style="background:${band.color};"></span>
+                <span class="legend-label">${band.label}</span>
+                <span class="legend-hint">${band.hint}</span>
+            </div>
+        `).join('');
     }
 
     function redraw() {
@@ -620,7 +695,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     // Keyboard navigation
-    let visibleCountries = [];
 
     function announce(message) {
         const announcer = document.getElementById('globe-announcer');
@@ -978,8 +1052,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const area = data.area_sq_km ? `${data.area_sq_km.toLocaleString()} km²` : 'N/A';
         const langs = data.languages && data.languages.length ? data.languages.join(', ') : 'N/A';
 
-        const volumeLevel = data.story_count >= 15 ? 'High' : data.story_count >= 8 ? 'Medium' : 'Low';
-        const volumeColor = data.story_count >= 15 ? '#ef4444' : data.story_count >= 8 ? '#f59e0b' : '#22c55e';
+        const activity = activityOf(data);
 
         tooltip
             .style('opacity', 0)
@@ -990,10 +1063,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                     Area: ${area}<br/>
                     Languages: ${langs}
                 </div>
-                <div style="margin-top:4px; border-top:1px solid #444; padding-top:4px; display:flex; justify-content:space-between; align-items:center;">
-                    <span>${data.story_count} stories</span>
-                    <span style="background:${volumeColor}; color:white; padding:2px 8px; border-radius:4px; font-size:0.7em; font-weight:bold;">
-                        ${volumeLevel}
+                <div style="margin-top:4px; border-top:1px solid #444; padding-top:4px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <span>${data.story_count} stories &middot; newest ${newestStoryText(data)}</span>
+                    <span style="background:${activity.color}; color:${activity.textColor}; padding:2px 8px; border-radius:4px; font-size:0.7em; font-weight:bold;">
+                        ${activity.label}
                     </span>
                 </div>
             `);
@@ -1174,8 +1247,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const pop = data.population ? data.population.toLocaleString() : null;
             const area = data.area_sq_km ? `${data.area_sq_km.toLocaleString()} km²` : null;
             const langs = data.languages && data.languages.length ? data.languages.join(', ') : null;
-            const volumeLevel = data.story_count >= 15 ? 'High' : data.story_count >= 8 ? 'Medium' : 'Low';
-            const volumeColor = data.story_count >= 15 ? '#ef4444' : data.story_count >= 8 ? '#f59e0b' : '#22c55e';
+            const activity = activityOf(data);
 
             const metaItems = [
                 pop ? `<span>Pop: ${pop}</span>` : '',
@@ -1187,8 +1259,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <div class="drawer-country-summary" role="region" aria-label="Country information">
                     <div class="country-meta-row">${metaItems}</div>
                     <div class="country-volume-row">
-                        <span>${data.story_count} stories</span>
-                        <span class="volume-badge" style="background:${volumeColor};">${volumeLevel}</span>
+                        <span>${data.story_count} stories &middot; newest ${newestStoryText(data)}</span>
+                        <span class="volume-badge" style="background:${activity.color}; color:${activity.textColor};">${activity.label}</span>
                     </div>
                 </div>
             `;
@@ -1265,8 +1337,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
             });
 
-            const volLabel = data.story_count >= 15 ? 'High' : data.story_count >= 8 ? 'Medium' : 'Low';
-            announce(`Showing ${data.story_count} news stories from ${data.name}. Volume: ${volLabel}.`);
+            announce(
+                `Showing ${data.story_count} news stories from ${data.name}. `
+                + `Newest ${newestStoryText(data)}. Activity: ${activity.label}.`
+            );
 
             setTimeout(() => {
                 closeBtn.focus();

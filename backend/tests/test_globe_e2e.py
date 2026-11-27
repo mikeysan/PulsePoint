@@ -170,18 +170,35 @@ class TestGlobeE2E:
         timestamp = soup.find('div', {'id': 'globe-timestamp'})
         assert timestamp is not None
 
-    def test_globe_view_has_volume_legend(self, client):
-        """Test that the globe view includes volume legend"""
+    def test_globe_view_has_beacon_legend(self, client):
+        """The legend shell ships with a mount point for the colour bands.
+
+        The bands themselves are rendered by renderLegend() from the same
+        ACTIVITY_BANDS the beacons read, so they are deliberately absent
+        from the served HTML; asserting on them here could only be done by
+        grepping the JS, which would not prove they reach the page.
+        """
         response = client.get('/globe')
         soup = BeautifulSoup(response.data, 'html.parser')
 
         legend = soup.find('div', {'id': 'volume-legend'})
         assert legend is not None
+        assert legend.get('aria-label'), 'legend needs an accessible name'
 
-        # Check for legend items
-        assert 'high' in str(legend).lower()
-        assert 'medium' in str(legend).lower()
-        assert 'low' in str(legend).lower()
+        assert legend.find('div', {'id': 'volume-legend-items'}) is not None
+
+    def test_globe_view_links_a_favicon(self, client):
+        """The globe is the landing page, so it must not 404 on its icon.
+
+        base.html carries this link, but globe_view.html is standalone and
+        does not extend it, so the browser fell back to /favicon.ico.
+        """
+        response = client.get('/globe')
+        soup = BeautifulSoup(response.data, 'html.parser')
+
+        icon = soup.find('link', rel=lambda v: v and 'icon' in v)
+        assert icon is not None, 'globe view links no favicon'
+        assert 'favicon' in icon.get('href', '')
 
     def test_navigation_links_present(self, client):
         """Test that navigation links are present"""

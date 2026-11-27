@@ -3,6 +3,8 @@
     --drawer-bg: #1e293b;
     --drawer-width: 400px;
     --accent-pulse: #3b82f6;
+    /* Matches the 'Live' activity band in globe.js: the ring marks breaking news. */
+    --breaking-pulse: #fb7185;
     --text-primary: #f8fafc;
     --text-secondary: #94a3b8;
     --focus-ring: #3b82f6;
@@ -329,21 +331,25 @@
     flex-shrink: 0;
 }
 
-.legend-color.high {
-    background: #ef4444;
-}
-
-.legend-color.medium {
-    background: #f59e0b;
-}
-
-.legend-color.low {
-    background: #22c55e;
-}
-
 .legend-label {
-    color: var(--text-secondary);
+    color: var(--text-primary);
     font-size: 0.75rem;
+    font-weight: 500;
+}
+
+.legend-hint {
+    color: var(--text-secondary);
+    font-size: 0.7rem;
+    margin-left: auto;
+    padding-left: 0.75rem;
+}
+
+.legend-note {
+    color: var(--text-secondary);
+    font-size: 0.7rem;
+    margin: 0.75rem 0 0 0;
+    padding-top: 0.5rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 /* --- Logo Overlay --- */
@@ -533,7 +539,7 @@ body {
 
 .location-pulse {
     fill: none;
-    stroke: var(--accent-pulse);
+    stroke: var(--breaking-pulse);
     stroke-width: 2px;
     stroke-opacity: 0.8;
     pointer-events: none;
