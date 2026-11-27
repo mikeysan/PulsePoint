@@ -657,11 +657,21 @@ document.addEventListener('DOMContentLoaded', async () => {
                     + `${record.count === 1 ? 'mention' : 'mentions'}`);
         });
 
+        const coverageAvailable = Object.keys(mentions).length > 0;
+
         document.querySelectorAll('.view-button').forEach(button => {
             const isActive = button.id === `view-${view}`;
             button.setAttribute('aria-pressed', String(isActive));
             button.classList.toggle('active', isActive);
         });
+
+        const coverageButton = document.getElementById('view-coverage');
+        if (coverageButton) {
+            coverageButton.disabled = !coverageAvailable;
+            coverageButton.title = coverageAvailable
+                ? 'Countries the stories mention'
+                : 'No countries mentioned in the current stories';
+        }
 
         if (persist) {
             try {
@@ -701,6 +711,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 .filter((v, i, all) => v > 0 && all.indexOf(v) === i);
 
             if (title) title.textContent = 'Mentions';
+        const legend = document.getElementById('volume-legend');
+        if (legend) legend.setAttribute('aria-label', 'Mention count key');
             items.innerHTML = steps.map(step => `
                 <div class="legend-item">
                     <span class="legend-color" style="background:${fill(step)};"></span>
@@ -717,6 +729,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         if (title) title.textContent = 'Latest story';
+        const legend = document.getElementById('volume-legend');
+        if (legend) {
+            legend.setAttribute('aria-label', 'Beacon colour and height key');
+        }
         items.innerHTML = ACTIVITY_BANDS.map(band => `
             <div class="legend-item">
                 <span class="legend-color" style="background:${band.color};"></span>
@@ -1675,7 +1691,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         const feature = countryFeatures[id];
         if (feature) {
             const [lng, lat] = d3.geoCentroid(feature);
-            flyToCountry({ lng, lat }, prefersReducedMotion ? 0 : 900);
+
+            if (prefersReducedMotion) {
+                projection.rotate([-lng, -lat]);
+                scheduleRedraw();
+            } else {
+                flyToCountry({ lng, lat }, 900);
+            }
         }
 
         drawer.classList.add('active');

@@ -795,3 +795,36 @@ class TestDrawerEscaping:
             ".some(el => el.getAttribute('data-title') === t)", evil
         ), 'title did not survive escaping intact'
 
+
+
+@pytest.mark.asyncio
+class TestCoverageUnavailable:
+    """With nothing to draw, Coverage falls back to Sources. A control
+    that silently does nothing is worse than one that says why."""
+
+    async def _empty_mentions(self, page, base_url):
+        async def strip(route):
+            response = await route.fetch()
+            payload = await response.json()
+            payload['_mentions'] = {}
+            await route.fulfill(json=payload)
+
+        await page.route('**/api/globe-data', strip)
+        await page.goto(base_url, wait_until="networkidle")
+        await page.wait_for_selector('path.country', state='attached', timeout=30000)
+
+    async def test_the_coverage_button_says_why_it_is_unavailable(
+        self, page: "Page", base_url: str
+    ):
+        await self._empty_mentions(page, base_url)
+
+        assert await page.is_disabled('#view-coverage')
+        assert 'mention' in (
+            await page.get_attribute('#view-coverage', 'title') or ''
+        ).lower()
+
+    async def test_sources_stays_usable(self, page: "Page", base_url: str):
+        await self._empty_mentions(page, base_url)
+
+        assert await page.get_attribute('#globe-container', 'data-view') == 'sources'
+        assert not await page.is_disabled('#view-sources')
