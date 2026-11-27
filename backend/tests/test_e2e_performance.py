@@ -23,6 +23,12 @@ import json
 
 BASE_URL = os.getenv('PULSEPOINT_E2E_URL', 'http://localhost:5000')
 
+# Playwright pins a chromium revision and skips when that exact build is
+# absent, even on a machine with a perfectly good one. Point this at a
+# browser binary to use it instead, the same way PULSEPOINT_E2E_URL points
+# at a server.
+CHROME_PATH = os.getenv('PULSEPOINT_CHROME_PATH')
+
 
 @pytest.fixture(scope="session")
 def base_url():
@@ -44,8 +50,12 @@ async def browser_context():
     session-scoped context cannot be shared across tests.
     """
     async with async_playwright() as p:
+        launch_kwargs = {'headless': True}
+        if CHROME_PATH:
+            launch_kwargs['executable_path'] = CHROME_PATH
+
         try:
-            browser = await p.chromium.launch(headless=True)
+            browser = await p.chromium.launch(**launch_kwargs)
         except PlaywrightError as exc:
             pytest.skip(f"Playwright browser unavailable ({exc})")
 
@@ -331,3 +341,30 @@ class TestPerformanceIntegration:
 
         # Should return 404 or handle gracefully
         assert response.status in [404, 500]  # Depending on error handling setup
+
+@pytest.mark.asyncio
+class TestGlobeCountryNames:
+    """Country labels come from the gazetteer the server ships, not a
+    hardcoded table in globe.js that disagreed with the atlas."""
+
+    async def test_hovering_a_country_labels_it_from_the_gazetteer(
+        self, page: "Page", base_url: str
+    ):
+        """624 is Guinea-Bissau. globe.js's COUNTRY_NAMES said Timor-Leste,
+        so this country was mislabelled on hover."""
+        await page.goto(base_url, wait_until="networkidle")
+        await page.wait_for_selector('path.country', state='attached', timeout=30000)
+
+        await page.evaluate("""
+            () => {
+                const path = [...document.querySelectorAll('path.country')]
+                    .find(p => p.__data__ && p.__data__.id === '624');
+                if (!path) throw new Error('country 624 not rendered');
+                path.dispatchEvent(new MouseEvent('mouseover', {
+                    bubbles: true, clientX: 600, clientY: 400
+                }));
+            }
+        """)
+
+        label = await page.inner_text('#globe-tooltip')
+        assert label.strip() == 'Guinea-Bissau'
