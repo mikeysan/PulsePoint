@@ -43,12 +43,19 @@ DISPLAY_NAMES = {
     '214': 'Dominican Republic', '238': 'Falkland Islands',
     '384': 'Ivory Coast', '624': 'Guinea-Bissau',
     '728': 'South Sudan', '748': 'Eswatini', '840': 'United States',
+    # Natural Earth abbreviates these for map labels too, which spec 1a
+    # says is not what the UI should show. They also feed the matcher:
+    # the full forms are what let arbitration prefer them over Congo,
+    # Guinea and Sahara.
+    '180': 'DR Congo', '226': 'Equatorial Guinea',
+    '260': 'French Southern and Antarctic Lands', '732': 'Western Sahara',
 }
 
 # Demonyms, capitals and major cities for the countries that carry most of
 # the coverage. Bare names alone attributed 12% of stories; these lift it to
 # 46%. No leader names: they lift recall too, and rot fastest.
 CURATED_TERMS = {
+    '180': ['Democratic Republic of Congo', 'DRC'],  # DR Congo
     '004': ['Afghan', 'Kabul'],  # Afghanistan
     '036': ['Australian', 'Canberra', 'Sydney'],  # Australia
     '050': ['Bangladeshi', 'Dhaka'],  # Bangladesh
@@ -70,8 +77,8 @@ CURATED_TERMS = {
     '380': ['Italian', 'Rome'],  # Italy
     '392': ['Japanese', 'Tokyo'],  # Japan
     '404': ['Kenyan', 'Kenyans', 'Nairobi'],  # Kenya
-    '408': ['Pyongyang'],  # North Korea
-    '410': ['Korean', 'Seoul'],  # South Korea
+    '408': ['North Korean', 'North Koreans', 'Pyongyang'],  # North Korea
+    '410': ['Korean', 'South Korean', 'South Koreans', 'Seoul'],  # South Korea
     '422': ['Lebanese', 'Beirut', 'Hezbollah'],  # Lebanon
     '484': ['Mexican', 'Mexico City'],  # Mexico
     '528': ['Dutch', 'Amsterdam', 'Hague'],  # Netherlands
@@ -85,6 +92,7 @@ CURATED_TERMS = {
     '704': ['Vietnamese', 'Hanoi'],  # Vietnam
     '710': ['South African', 'Johannesburg', 'Pretoria', 'Cape Town'],  # South Africa
     '724': ['Spanish', 'Madrid', 'Barcelona'],  # Spain
+    '728': ['South Sudanese'],  # South Sudan
     '729': ['Sudanese', 'Khartoum'],  # Sudan
     '752': ['Swedish', 'Stockholm'],  # Sweden
     '756': ['Swiss', 'Geneva', 'Zurich'],  # Switzerland
@@ -94,7 +102,7 @@ CURATED_TERMS = {
     '792': ['Turkish', 'Ankara', 'Istanbul'],  # Turkey
     '804': ['Ukrainian', 'Ukrainians', 'Kyiv', 'Kiev'],  # Ukraine
     '818': ['Egyptian', 'Cairo'],  # Egypt
-    '826': ['UK', 'U.K.', 'British', 'Britain', 'Briton', 'Britons', 'London', 'Westminster'],  # United Kingdom
+    '826': ['UK', 'U.K.', 'British', 'Britain', 'Briton', 'Britons', 'London', 'Westminster', 'Northern Ireland'],  # United Kingdom
     '840': ['US', 'U.S.', 'USA', 'American', 'Americans', 'Washington', 'White House', 'Pentagon'],  # United States of America
     '862': ['Venezuelan', 'Caracas'],  # Venezuela
     '887': ['Yemeni', 'Houthi', 'Houthis'],  # Yemen

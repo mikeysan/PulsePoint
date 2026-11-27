@@ -57,3 +57,45 @@ def test_empty_and_missing_text_return_nothing():
 
 def test_returns_each_country_once_however_many_terms_hit():
     assert tag('Russia and Moscow and Russian forces').count('643') == 1
+
+
+class TestNeighbourConfusion:
+    """A country name contained inside its neighbour's must not steal the
+    story. Putting a country on the globe that nothing was written about is
+    the failure mode this whole feature is meant to avoid.
+    """
+
+    def test_north_korean_is_not_south_korea(self):
+        """'North Korean' is the standard headline form, and 'Korean'
+        matches inside it."""
+        assert tag('North Korean troops in Russia') == ['408', '643']
+
+    def test_north_koreans_reaches_north_korea(self):
+        assert '408' in tag('North Koreans fled south')
+
+    def test_south_sudanese_is_not_sudan(self):
+        assert tag('South Sudanese refugees cross the border') == ['728']
+
+    def test_south_sudan_does_not_also_count_sudan(self):
+        assert tag('South Sudan signs a peace deal') == ['728']
+
+    def test_northern_ireland_is_not_ireland(self):
+        assert tag('Northern Ireland protocol talks resume') == ['826']
+
+    def test_equatorial_guinea_is_not_guinea(self):
+        assert tag('Equatorial Guinea names a new cabinet') == ['226']
+
+    def test_dr_congo_is_not_congo(self):
+        assert tag('Democratic Republic of Congo clashes') == ['180']
+
+    def test_papua_new_guinea_is_not_guinea(self):
+        assert tag('Papua New Guinea landslide') == ['598']
+
+    def test_guinea_bissau_is_not_guinea(self):
+        assert tag('Guinea-Bissau holds elections') == ['624']
+
+    def test_a_standalone_neighbour_still_counts(self):
+        """Arbitration must not silence the shorter name on its own."""
+        assert set(tag('Guinea and Papua New Guinea both reported cases')) == {
+            '324', '598'
+        }

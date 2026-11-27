@@ -63,6 +63,41 @@ _PATTERNS = _compile_patterns()
 logger.info("Gazetteer compiled: %d country patterns", len(_PATTERNS))
 
 
+def _stands_alone(iso, spans):
+    """
+    Whether a country was named in its own right.
+
+    Each country is matched independently, so a name contained in a
+    neighbour's wins twice: "Korean" sits inside "North Korean", "Sudan"
+    inside "South Sudanese", "Guinea" inside "Papua New Guinea". Without
+    this, the most common phrasing lights up the wrong country, and the
+    longer name sometimes matches nothing at all.
+
+    A country survives if at least one of its mentions is not swallowed by
+    a longer match belonging to someone else. Mentioning Guinea and Papua
+    New Guinea in one story still counts both.
+
+    Args:
+        iso (str): The country being judged
+        spans (dict): ISO numeric -> list of (start, end) match positions
+
+    Returns:
+        bool
+    """
+    others = [
+        span for other, group in spans.items() if other != iso for span in group
+    ]
+
+    return any(
+        not any(
+            outer_start <= start and end <= outer_end
+            and (outer_start, outer_end) != (start, end)
+            for outer_start, outer_end in others
+        )
+        for start, end in spans[iso]
+    )
+
+
 def tag(text):
     """
     Countries mentioned in a piece of story text.
@@ -77,7 +112,13 @@ def tag(text):
     if not text:
         return []
 
-    matched = [iso for iso, pattern in _PATTERNS.items() if pattern.search(text)]
+    spans = {}
+    for iso, pattern in _PATTERNS.items():
+        found = [match.span() for match in pattern.finditer(text)]
+        if found:
+            spans[iso] = found
+
+    matched = [iso for iso in spans if _stands_alone(iso, spans)]
 
     if len(matched) > ROUNDUP_THRESHOLD:
         return []

@@ -310,9 +310,12 @@
   {
     "iso_numeric": "180",
     "atlas_name": "Dem. Rep. Congo",
-    "display_name": "Dem. Rep. Congo",
+    "display_name": "DR Congo",
     "terms": [
-      "Dem. Rep. Congo"
+      "DR Congo",
+      "Dem. Rep. Congo",
+      "Democratic Republic of Congo",
+      "DRC"
     ]
   },
   {
@@ -400,8 +403,9 @@
   {
     "iso_numeric": "226",
     "atlas_name": "Eq. Guinea",
-    "display_name": "Eq. Guinea",
+    "display_name": "Equatorial Guinea",
     "terms": [
+      "Equatorial Guinea",
       "Eq. Guinea"
     ]
   },
@@ -469,8 +473,9 @@
   {
     "iso_numeric": "260",
     "atlas_name": "Fr. S. Antarctic Lands",
-    "display_name": "Fr. S. Antarctic Lands",
+    "display_name": "French Southern and Antarctic Lands",
     "terms": [
+      "French Southern and Antarctic Lands",
       "Fr. S. Antarctic Lands"
     ]
   },
@@ -749,6 +754,8 @@
     "display_name": "North Korea",
     "terms": [
       "North Korea",
+      "North Korean",
+      "North Koreans",
       "Pyongyang"
     ]
   },
@@ -759,6 +766,8 @@
     "terms": [
       "South Korea",
       "Korean",
+      "South Korean",
+      "South Koreans",
       "Seoul"
     ]
   },
@@ -1268,7 +1277,8 @@
     "display_name": "South Sudan",
     "terms": [
       "South Sudan",
-      "S. Sudan"
+      "S. Sudan",
+      "South Sudanese"
     ]
   },
   {
@@ -1284,8 +1294,9 @@
   {
     "iso_numeric": "732",
     "atlas_name": "W. Sahara",
-    "display_name": "W. Sahara",
+    "display_name": "Western Sahara",
     "terms": [
+      "Western Sahara",
       "W. Sahara"
     ]
   },
@@ -1460,7 +1471,8 @@
       "Briton",
       "Britons",
       "London",
-      "Westminster"
+      "Westminster",
+      "Northern Ireland"
     ]
   },
   {
