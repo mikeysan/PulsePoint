@@ -42,12 +42,6 @@ deactivate
 # 3️⃣ Copy static files to web directory
 echo "📁 Updating static files..."
 sudo cp -r frontend/static/* $STATIC_DIR/
-
-# sw.js moved into templates/ and is now rendered by Flask so its cache
-# name can carry an asset fingerprint. cp does not delete, so the old
-# hand-versioned copy would stay in the web root; if anything serves
-# /sw.js from there, visitors keep a worker that never updates.
-sudo rm -f $STATIC_DIR/sw.js
 sudo chown -R $APP_USER:www-data $STATIC_DIR
 sudo find $STATIC_DIR -type d -exec chmod 755 {} \;
 sudo find $STATIC_DIR -type f -exec chmod 644 {} \;
