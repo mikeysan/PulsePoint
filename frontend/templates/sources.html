@@ -6,8 +6,16 @@
 <div class="news-container">
     <div class="sources-summary">
         <h2 class="sources-heading">Sources</h2>
+        {# A restart empties the cache, and every deploy restarts. Counting
+           working feeds then would say "0 of 35 reporting" — total failure —
+           when nothing has failed; nothing has been asked yet. #}
+        {% set checked = health.feeds | rejectattr('status', 'equalto', 'not checked') | list | length %}
         <p class="sources-count">
-            {{ health.working }} of {{ health.total }} reporting
+            {% if checked == 0 %}
+                Nothing checked yet
+            {% else %}
+                {{ health.working }} of {{ health.total }} reporting
+            {% endif %}
         </p>
     </div>
 
