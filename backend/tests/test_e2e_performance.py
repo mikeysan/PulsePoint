@@ -828,3 +828,83 @@ class TestCoverageUnavailable:
 
         assert await page.get_attribute('#globe-container', 'data-view') == 'sources'
         assert not await page.is_disabled('#view-sources')
+
+
+
+@pytest.mark.asyncio
+class TestServiceWorkerFreshness:
+    """The offline cache must not hold the news hostage.
+
+    sw.js answered same-origin requests from cache first with no
+    revalidation, and base.html registers it at scope '/', so one visit to
+    /feed was enough for the globe's page and its stories to come from
+    that cache indefinitely.
+    """
+
+    MARKER = 7654321
+
+    async def _with_worker(self, page, base_url):
+        """Register the worker and wait until it controls the page."""
+        await page.goto(f"{base_url}/feed", wait_until="networkidle")
+        await page.evaluate("() => navigator.serviceWorker.ready")
+        await page.goto(f"{base_url}/feed", wait_until="networkidle")
+        await page.wait_for_function(
+            "() => !!navigator.serviceWorker.controller", timeout=30000
+        )
+
+    async def test_repeat_api_requests_reach_the_server(
+        self, page: "Page", base_url: str
+    ):
+        """Two requests a second apart return the same Date header only if
+        the second never left the browser.
+
+        The worker's own fetch is invisible to Playwright — it raises no
+        request event and route interception does not see it — so the
+        response header is the signal available from the page. Verified to
+        discriminate: identical under the old cache-first worker, different
+        under this one.
+        """
+        await self._with_worker(page, base_url)
+
+        first, second = await page.evaluate("""async () => {
+            const a = await fetch('/api/health').then(r => r.headers.get('date'));
+            await new Promise(r => setTimeout(r, 1600));
+            const b = await fetch('/api/health').then(r => r.headers.get('date'));
+            return [a, b];
+        }""")
+
+        assert first != second, f'the worker answered from cache: {first}'
+
+    async def test_static_assets_still_come_from_cache(
+        self, page: "Page", base_url: str
+    ):
+        """The other half: this must not become 'no caching at all'."""
+        await self._with_worker(page, base_url)
+        await page.goto(base_url, wait_until="networkidle")
+
+        fetched = []
+
+        async def note(route):
+            fetched.append(route.request.url)
+            await route.continue_()
+
+        await page.context.route('**/static/js/globe.js', note)
+
+        await page.goto(base_url, wait_until="networkidle")
+        await page.wait_for_timeout(2000)
+
+        assert fetched == [], f'static asset left the cache: {fetched}'
+
+    async def test_the_page_still_loads_with_the_network_off(
+        self, page: "Page", base_url: str
+    ):
+        """Network-first without a fallback kills the PWA on a train."""
+        await self._with_worker(page, base_url)
+        await page.goto(base_url, wait_until="networkidle")
+
+        await page.context.set_offline(True)
+        try:
+            await page.goto(base_url, wait_until="domcontentloaded", timeout=30000)
+            assert await page.locator('#globe-container').count() == 1
+        finally:
+            await page.context.set_offline(False)

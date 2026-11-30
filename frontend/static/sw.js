@@ -1,6 +1,10 @@
-const CACHE_NAME = 'pulsepoint-v3';
+const CACHE_NAME = 'pulsepoint-v4';
+
+// Precached so a first visit primes a cache the app can fall back on with
+// no network. '/' is deliberately absent: its content changes with every
+// refresh, and precaching it is what let the globe show yesterday's news
+// indefinitely.
 const ASSETS_TO_CACHE = [
-    '/',
     '/static/css/style.min.css',
     '/static/css/globe.css',
     '/static/js/globe.js',
@@ -8,6 +12,14 @@ const ASSETS_TO_CACHE = [
     'https://unpkg.com/topojson@3',
     'https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css',
     'https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js'
+];
+
+// Third-party origins this app loads code from. Their URLs carry a version,
+// so they are safe to serve from cache indefinitely.
+const CACHEABLE_ORIGINS = [
+    'https://cdn.jsdelivr.net',
+    'https://d3js.org',
+    'https://unpkg.com'
 ];
 
 // Install event - cache assets
@@ -36,41 +48,83 @@ self.addEventListener('activate', event => {
     );
 });
 
-// Fetch event - serve from cache, fall back to network
+/**
+ * Store a response for offline use, if it is one worth storing.
+ *
+ * Opaque and error responses are skipped: caching them would serve the
+ * error back on every later visit.
+ */
+function remember(request, response) {
+    if (!response || response.status !== 200) return;
+    if (response.type !== 'basic' && response.type !== 'cors') return;
+
+    const copy = response.clone();
+    caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
+}
+
+/**
+ * Ask the network, fall back to the last good copy.
+ *
+ * For pages and for news: the point is that a reader with a connection
+ * sees what was published since their last visit, and a reader without
+ * one still sees something.
+ */
+async function networkFirst(request) {
+    try {
+        const response = await fetch(request);
+        remember(request, response);
+        return response;
+    } catch (error) {
+        const cached = await caches.match(request);
+        if (cached) return cached;
+        throw error;
+    }
+}
+
+/**
+ * Serve from cache, falling back to the network.
+ *
+ * For stylesheets, scripts and versioned libraries, which change only
+ * when CACHE_NAME changes.
+ */
+async function cacheFirst(request) {
+    const cached = await caches.match(request);
+    if (cached) return cached;
+
+    const response = await fetch(request);
+    remember(request, response);
+    return response;
+}
+
+// Fetch event - strategy depends on what is being asked for
 self.addEventListener('fetch', event => {
-    // Skip cross-origin requests (like RSS feeds) for now to avoid opaque response issues
-    if (!event.request.url.startsWith(self.location.origin)
-        && !event.request.url.includes('cdn.jsdelivr.net')
-        && !event.request.url.includes('d3js.org')
-        && !event.request.url.includes('unpkg.com')) {
+    const request = event.request;
+
+    if (request.method !== 'GET') return;
+
+    let url;
+    try {
+        url = new URL(request.url);
+    } catch (error) {
         return;
     }
 
-    event.respondWith(
-        caches.match(event.request)
-            .then(response => {
-                // Cache hit - return response
-                if (response) {
-                    return response;
-                }
-                return fetch(event.request).then(
-                    response => {
-                        // Check if we received a valid response
-                        if (!response || response.status !== 200 || response.type !== 'basic') {
-                            return response;
-                        }
+    const sameOrigin = url.origin === self.location.origin;
 
-                        // Clone the response
-                        const responseToCache = response.clone();
+    // Pages and the news behind them.
+    if (request.mode === 'navigate'
+        || (sameOrigin && url.pathname.startsWith('/api/'))) {
+        event.respondWith(networkFirst(request));
+        return;
+    }
 
-                        caches.open(CACHE_NAME)
-                            .then(cache => {
-                                cache.put(event.request, responseToCache);
-                            });
+    // This app's own static files, and the libraries it loads by version.
+    if ((sameOrigin && url.pathname.startsWith('/static/'))
+        || CACHEABLE_ORIGINS.includes(url.origin)) {
+        event.respondWith(cacheFirst(request));
+        return;
+    }
 
-                        return response;
-                    }
-                );
-            })
-    );
+    // Everything else — RSS images, anything a story links to — is left
+    // to the browser.
 });
