@@ -900,36 +900,113 @@ class TestServiceWorkerFreshness:
     async def test_static_assets_still_come_from_cache(
         self, page: "Page", base_url: str
     ):
-        """The other half: this must not become 'no caching at all'."""
+        """The other half: this must not become 'no caching at all'.
+
+        Same Date-header signal as above, read the other way round — a
+        static asset served from CacheStorage carries the header it was
+        stored with. An earlier version of this test watched for route
+        interceptions, which a service worker's fetch never triggers, so
+        it passed against a worker that fetched this file every time.
+        """
         await self._with_worker(page, base_url)
         await page.goto(base_url, wait_until="networkidle")
 
-        fetched = []
+        first, second = await page.evaluate("""async () => {
+            const a = await fetch('/static/js/globe.js').then(r => r.headers.get('date'));
+            await new Promise(r => setTimeout(r, 1600));
+            const b = await fetch('/static/js/globe.js').then(r => r.headers.get('date'));
+            return [a, b];
+        }""")
 
-        async def note(route):
-            fetched.append(route.request.url)
-            await route.continue_()
+        assert first == second, f'static asset left the cache: {first} then {second}'
 
-        await page.context.route('**/static/js/globe.js', note)
+    async def test_the_globe_renders_with_the_server_gone(self, browser_context):
+        """Prove the offline fallback by taking the network away for real.
 
-        await page.goto(base_url, wait_until="networkidle")
-        await page.wait_for_timeout(2000)
+        Playwright's offline mode does not reach a service worker's own
+        fetch: a worker with its cache fallback deleted still passed the
+        earlier version of this test while the server logged the requests.
+        So this one runs its own instance and kills it.
+        """
+        import socket
+        import subprocess
+        import sys
+        import time
+        from pathlib import Path
 
-        assert fetched == [], f'static asset left the cache: {fetched}'
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1', 0))
+            port = probe.getsockname()[1]
 
-    async def test_the_page_still_loads_with_the_network_off(
-        self, page: "Page", base_url: str
-    ):
-        """Network-first without a fallback kills the PWA on a train."""
-        await self._with_worker(page, base_url)
-        await page.goto(base_url, wait_until="networkidle")
+        base = f'http://127.0.0.1:{port}'
+        # use_reloader=False matters: with it, Flask forks a child that
+        # keeps serving after the parent is killed, and the "offline" half
+        # of this test silently runs against a live server.
+        server = subprocess.Popen(
+            [sys.executable, '-c',
+             "from wsgi import app; "
+             f"app.run(host='127.0.0.1', port={port}, "
+             "debug=False, use_reloader=False)"],
+            cwd=str(Path(__file__).parents[1]),
+            env={**os.environ, 'FLASK_ENV': 'development'},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
 
-        await page.context.set_offline(True)
+        page = None
         try:
-            await page.goto(base_url, wait_until="domcontentloaded", timeout=30000)
-            assert await page.locator('#globe-container').count() == 1
+            for _ in range(60):
+                try:
+                    requests.get(f'{base}/api/health', timeout=1)
+                    break
+                except requests.RequestException:
+                    time.sleep(0.5)
+            else:
+                pytest.fail(f'test server never came up on {port}')
+
+            page = await browser_context.new_page()
+
+            # Prime: register the worker, then load the globe so its page
+            # and its data are both in the cache.
+            await page.goto(f'{base}/feed', wait_until="networkidle")
+            await page.evaluate("() => navigator.serviceWorker.ready")
+            await page.goto(f'{base}/feed', wait_until="networkidle")
+            await page.wait_for_function(
+                "() => !!navigator.serviceWorker.controller", timeout=30000
+            )
+            await page.goto(base, wait_until="networkidle")
+            await page.wait_for_selector('path.country', state='attached',
+                                         timeout=30000)
+
+            server.kill()
+            server.wait(timeout=10)
+
+            # Confirm it is really gone before claiming anything about
+            # offline behaviour.
+            with pytest.raises(requests.RequestException):
+                requests.get(f'{base}/api/health', timeout=2)
+
+            # HTML is served public, max-age=300, so without this the
+            # reload comes from the browser's own HTTP cache and proves
+            # nothing about the worker. CacheStorage is untouched by it.
+            cdp = await browser_context.new_cdp_session(page)
+            await cdp.send('Network.clearBrowserCache')
+            await cdp.detach()
+
+            await page.goto(base, wait_until="domcontentloaded", timeout=30000)
+            await page.wait_for_selector('path.country', state='attached',
+                                         timeout=30000)
+
+            # #globe-container is in the HTML even on the error state, so
+            # count what only a working globe produces.
+            countries = await page.locator('path.country').count()
+            assert countries > 100, f'only {countries} countries offline'
         finally:
-            await page.context.set_offline(False)
+            if page is not None:
+                await page.close()
+            if server.poll() is None:
+                server.kill()
+                server.wait(timeout=10)
 
 
 @pytest.mark.asyncio

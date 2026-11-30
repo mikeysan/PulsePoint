@@ -70,6 +70,13 @@ def create_app(config_name=None):
     # Add performance headers
     @app.after_request
     def add_performance_headers(response):
+        # A route that set its own Cache-Control meant it: /sw.js asks for
+        # no-cache, and a year-long immutable here would let any shared
+        # cache in front of Flask hand out a stale service worker, which
+        # is the one file that must never be stale.
+        if 'Cache-Control' in response.headers:
+            return response
+
         # Add caching headers for different content types
         if response.content_type and 'text/html' in response.content_type:
             # Stale-while-revalidate for HTML pages

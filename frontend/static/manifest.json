@@ -9,7 +9,7 @@
     "orientation": "any",
     "icons": [
         {
-            "src": "https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/icons/newspaper.svg",
+            "src": "/static/vendor/newspaper.svg",
             "sizes": "any",
             "type": "image/svg+xml",
             "purpose": "any maskable"

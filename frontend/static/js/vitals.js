@@ -1,17 +1,4 @@
-/** Service worker registration and the performance beacon. */
-// Service Worker Registration
-if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js')
-            .then(registration => {
-                console.log('ServiceWorker registration successful with scope: ', registration.scope);
-            })
-            .catch(err => {
-                console.log('ServiceWorker registration failed: ', err);
-            });
-    });
-}
-
+/** The performance beacon. */
 // Performance monitoring script - loads after page content
 window.addEventListener('load', function () {
     setTimeout(function () {

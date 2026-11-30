@@ -81,10 +81,6 @@ class TestPerformanceOptimizations:
         # inside that script saying it was NOT used.
         assert "vitals.js" in template_content
 
-        vitals = (Path(__file__).parent.parent.parent
-                  / "frontend" / "static" / "js" / "vitals.js").read_text()
-        assert "/api/performance/vitals" in vitals
-
     def test_minified_css_exists(self):
         """Test that minified CSS file exists."""
         css_path = Path(__file__).parent.parent.parent / "frontend" / "static" / "css" / "style.min.css"

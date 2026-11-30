@@ -1,18 +1,32 @@
 const CACHE_NAME = 'pulsepoint-v4';
 
 // Precached so a first visit primes a cache the app can fall back on with
-// no network. '/' is deliberately absent: its content changes with every
-// refresh, and precaching it is what let the globe show yesterday's news
-// indefinitely.
+// no network. Three deliberate absences:
+//
+//   '/' — its content changes with every refresh, and precaching it is
+//   what let the globe show yesterday's news indefinitely.
+//
+//   Bootstrap from jsdelivr — cache.addAll is atomic, so one blocked
+//   request rejects the install and the app gets no service worker at
+//   all. An ad-blocker or a CDN incident on a first visit was enough.
+//   It is still cached on demand; see CACHEABLE_ORIGINS.
+//
+//   Anything versioned by URL, which the browser caches anyway.
 const ASSETS_TO_CACHE = [
+    '/manifest.json',
     '/static/css/style.min.css',
     '/static/css/globe.css',
+    '/static/js/theme.js',
+    '/static/js/app-init.js',
+    '/static/js/vitals.js',
+    '/static/js/time.js',
+    '/static/js/bookmarks.js',
+    '/static/js/feed.js',
     '/static/js/globe.js',
     '/static/vendor/d3.v7.min.js',
     '/static/vendor/topojson-client.v3.min.js',
     '/static/vendor/countries-110m.json',
-    'https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css',
-    'https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js'
+    '/static/vendor/newspaper.svg'
 ];
 
 // Third-party origins this app loads code from. Their URLs carry a version,
