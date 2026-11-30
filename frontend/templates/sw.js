@@ -1,4 +1,8 @@
-const CACHE_NAME = 'pulsepoint-v4';
+// Derived from the files below rather than hand-bumped. The worker is
+// cache-first over /static/*, and nothing versions those URLs, so a
+// stale name means a returning visitor keeps old JavaScript until
+// someone remembers to change it. Rendered by the /sw.js route.
+const CACHE_NAME = 'pulsepoint-{{ asset_version }}';
 
 // Precached so a first visit primes a cache the app can fall back on with
 // no network. Three deliberate absences:

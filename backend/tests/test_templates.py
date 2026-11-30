@@ -86,3 +86,39 @@ def test_critical_css_is_inlined_in_production():
         body = production.get('/feed', headers={'X-Forwarded-Proto': 'https'}).data
 
     assert b'--color-bg' in body
+
+
+def _cache_name(client):
+    import re as _re
+    body = client.get('/sw.js').data.decode()
+    match = _re.search(r"CACHE_NAME = '([^']+)'", body)
+    assert match, 'no CACHE_NAME in the served worker'
+    return match.group(1)
+
+
+def test_the_cache_name_changes_when_a_static_file_changes(client, tmp_path):
+    """The worker is cache-first over /static/*, and nothing versions
+    those URLs, so edits stay frozen for returning visitors until the
+    cache name changes. Deriving it from the files makes that automatic
+    instead of something to remember."""
+    import os
+    import time
+    from pathlib import Path
+
+    before = _cache_name(client)
+
+    watched = (Path(__file__).parents[2]
+               / 'frontend' / 'static' / 'js' / 'globe.js')
+    original = watched.stat().st_mtime
+    try:
+        os.utime(watched, (original + 10, original + 10))
+        after = _cache_name(client)
+    finally:
+        os.utime(watched, (original, original))
+
+    assert before != after, f'cache name did not move: {before}'
+
+
+def test_the_cache_name_is_stable_when_nothing_changes(client):
+    """It must not churn per request, or every load evicts the cache."""
+    assert _cache_name(client) == _cache_name(client)

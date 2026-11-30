@@ -11,6 +11,7 @@ from werkzeug.exceptions import HTTPException
 
 from . import cache
 from .services.aggregator import get_globe_data
+from .utils.assets import asset_version
 from .services.articles import get_articles
 from .utils.async_helpers import run_coro
 
@@ -272,8 +273,16 @@ def manifest():
 
 @main_bp.route('/sw.js')
 def service_worker():
-    """Serve PWA service worker."""
-    response = make_response(current_app.send_static_file('sw.js'))
+    """
+    Serve the PWA service worker.
+
+    Rendered rather than served as a static file so its cache name can
+    carry a fingerprint of the assets it caches. no-cache because the
+    browser must see a new worker to install one.
+    """
+    body = render_template('sw.js', asset_version=asset_version())
+
+    response = make_response(body)
     response.headers['Content-Type'] = 'application/javascript'
     response.headers['Cache-Control'] = 'no-cache'
     return response
