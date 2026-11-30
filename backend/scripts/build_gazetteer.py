@@ -3,17 +3,18 @@
 Build data/gazetteer.json from the world-atlas TopoJSON.
 
 What it does:
-- fetches the same countries-110m atlas the globe renders
+- reads the same countries-110m atlas the globe renders
 - keeps the geometries that carry an ISO numeric id
 - names each country, preferring a readable form over the atlas abbreviation
 - attaches demonyms and capitals for high-traffic countries
 - writes data/gazetteer.json
 
-Run it deliberately when the atlas version or the curated terms change; it
-reaches the network, so the test suite reads the committed artefact instead.
+Run it when the atlas version or the curated terms change. It reads the
+vendored copy under frontend/static/vendor, so it needs no network; pass
+--fetch to pull a fresh atlas from upstream instead.
 
 Usage:
-    python scripts/build_gazetteer.py
+    python scripts/build_gazetteer.py [--fetch]
 """
 
 from __future__ import annotations
@@ -30,6 +31,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 ATLAS_URL = "https://unpkg.com/world-atlas@2.0.2/countries-110m.json"
+VENDORED_ATLAS = (
+    PROJECT_ROOT.parent / "frontend" / "static" / "vendor" / "countries-110m.json"
+)
 OUTPUT_FILE = PROJECT_ROOT / "data" / "gazetteer.json"
 DEFAULT_TIMEOUT = 30
 
@@ -108,8 +112,14 @@ CURATED_TERMS = {
     '887': ['Yemeni', 'Houthi', 'Houthis'],  # Yemen
 }
 
+def load_atlas() -> dict[str, Any]:
+    """Read the country TopoJSON the globe renders, from this project."""
+    with VENDORED_ATLAS.open("r", encoding="utf-8") as f:
+        return json.load(f)
+
+
 def fetch_atlas(timeout: int = DEFAULT_TIMEOUT) -> dict[str, Any]:
-    """Fetch the country TopoJSON the globe renders."""
+    """Pull a fresh atlas from upstream. Only with --fetch."""
     response = requests.get(
         ATLAS_URL,
         timeout=timeout,
@@ -153,12 +163,20 @@ def build_entries(atlas: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def main() -> int:
-    print(f"Fetching {ATLAS_URL} ...")
+    from_upstream = "--fetch" in sys.argv
 
     try:
-        atlas = fetch_atlas()
+        if from_upstream:
+            print(f"Fetching {ATLAS_URL} ...")
+            atlas = fetch_atlas()
+        else:
+            print(f"Reading {VENDORED_ATLAS.relative_to(PROJECT_ROOT.parent)} ...")
+            atlas = load_atlas()
     except requests.RequestException as exc:
         print(f"[FAIL] Could not fetch the atlas: {exc}")
+        return 1
+    except OSError as exc:
+        print(f"[FAIL] Could not read the vendored atlas: {exc}")
         return 1
 
     entries = build_entries(atlas)

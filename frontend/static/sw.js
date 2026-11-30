@@ -8,8 +8,9 @@ const ASSETS_TO_CACHE = [
     '/static/css/style.min.css',
     '/static/css/globe.css',
     '/static/js/globe.js',
-    'https://d3js.org/d3.v7.min.js',
-    'https://unpkg.com/topojson@3',
+    '/static/vendor/d3.v7.min.js',
+    '/static/vendor/topojson-client.v3.min.js',
+    '/static/vendor/countries-110m.json',
     'https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css',
     'https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js'
 ];
@@ -17,9 +18,7 @@ const ASSETS_TO_CACHE = [
 // Third-party origins this app loads code from. Their URLs carry a version,
 // so they are safe to serve from cache indefinitely.
 const CACHEABLE_ORIGINS = [
-    'https://cdn.jsdelivr.net',
-    'https://d3js.org',
-    'https://unpkg.com'
+    'https://cdn.jsdelivr.net'
 ];
 
 // Install event - cache assets

@@ -402,7 +402,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (errorEl) errorEl.style.display = 'none';
 
             const [worldData, apiResponse] = await Promise.all([
-                d3.json('https://unpkg.com/world-atlas@2.0.2/countries-110m.json'),
+                d3.json('/static/vendor/countries-110m.json'),
                 d3.json('/api/globe-data')
             ]);
 

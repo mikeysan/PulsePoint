@@ -7,15 +7,13 @@
 
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
 
-    <!-- PulsePoint Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 
     <!-- Custom CSS -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/globe.css') }}">
 
-    <!-- D3.js -->
-    <script src="https://d3js.org/d3.v7.min.js"></script>
-    <script src="https://unpkg.com/topojson@3"></script>
+    <!-- D3.js, served from this project: see static/vendor -->
+    <script src="{{ url_for('static', filename='vendor/d3.v7.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='vendor/topojson-client.v3.min.js') }}"></script>
     {% include '_theme.html' %}
 </head>
 <body>

@@ -11,6 +11,7 @@ import pytest
 from flask import Flask
 from bs4 import BeautifulSoup
 import json
+from pathlib import Path
 
 
 @pytest.mark.usefixtures("client")
@@ -199,6 +200,35 @@ class TestGlobeE2E:
         icon = soup.find('link', rel=lambda v: v and 'icon' in v)
         assert icon is not None, 'globe view links no favicon'
         assert 'favicon' in icon.get('href', '')
+
+    def test_globe_page_loads_no_third_party_scripts(self, client):
+        """d3 and topojson are served from this project, not someone
+        else's CDN: three fewer origins the landing page depends on, and
+        a security policy that can forbid the rest."""
+        soup = BeautifulSoup(client.get('/globe').data, 'html.parser')
+
+        external = [s['src'] for s in soup.find_all('script', src=True)
+                    if not s['src'].startswith('/static/')]
+        assert external == []
+
+    def test_globe_page_loads_no_third_party_stylesheets(self, client):
+        """The Inter webfont is self-hosted for the same reason."""
+        soup = BeautifulSoup(client.get('/globe').data, 'html.parser')
+
+        external = [link['href'] for link in soup.find_all('link', href=True)
+                    if link.get('rel') == ['stylesheet']
+                    and not link['href'].startswith('/static/')]
+        assert external == []
+
+    def test_vendored_atlas_is_present_and_parses(self):
+        """A missing or truncated atlas leaves d3 with nothing to draw,
+        and the page's own error state would hide it."""
+        atlas_path = (Path(__file__).parents[2]
+                      / 'frontend/static/vendor/countries-110m.json')
+        assert atlas_path.exists(), f'not vendored: {atlas_path}'
+
+        atlas = json.loads(atlas_path.read_text())
+        assert len(atlas['objects']['countries']['geometries']) == 177
 
     def test_navigation_links_present(self, client):
         """Test that navigation links are present"""
