@@ -158,13 +158,27 @@ TALISMAN_FORCE_HTTPS=false
 |----------|-------------|---------|
 | `FLASK_ENV` | Environment (development/production) | `production` |
 | `SECRET_KEY` | Flask secret key | Random |
-| `CACHE_TYPE` | Cache backend type | `SimpleCache` |
+| `CACHE_TYPE` | Cache backend type | `SimpleCache`, or `RedisCache` under `FLASK_ENV=production` |
 | `CACHE_DEFAULT_TIMEOUT` | Cache timeout in seconds | `300` |
 | `REQUEST_TIMEOUT` | RSS request timeout in seconds | `5` |
 | `MAX_ARTICLES_PER_FEED` | Max articles per feed | `10` |
-| `TALISMAN_FORCE_HTTPS` | Force HTTPS in production | `false` |
+| `TALISMAN_FORCE_HTTPS` | Force HTTPS **and send the security headers** | `false` |
 | `METRICS_TOKEN` | Enables `/api/performance`; required in `X-Metrics-Token` | unset (endpoint off) |
 | `MAX_CONTENT_LENGTH` | Max request body in bytes | `65536` |
+
+#### Security headers
+
+`TALISMAN_FORCE_HTTPS=true` is the single switch for both HTTPS enforcement
+and the Content-Security-Policy; with it unset, neither is sent. The app must
+sit behind something that sets `X-Forwarded-Proto`, which the nginx front end
+does — without it Talisman redirects every request, including the service
+worker's own fetch of `/sw.js`.
+
+The policy serves d3, topojson, the country atlas and Inter from
+`static/vendor`, so no third-party script origin is needed beyond jsdelivr for
+the feed page's Bootstrap. It forbids inline script, which is why page
+JavaScript lives in `static/js` rather than in the templates. Inline *styles*
+are permitted: the critical CSS in `base.html` is inlined deliberately.
 
 ## API Endpoints
 

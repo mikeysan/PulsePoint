@@ -6,6 +6,8 @@ handler outright, so these have to be gone before the policy in
 app/__init__.py can be tightened. They are also 543 lines of JavaScript
 that belong in files regardless.
 """
+import re
+
 import pytest
 from bs4 import BeautifulSoup
 
@@ -26,8 +28,11 @@ def test_no_inline_script_blocks(client, path):
 
 @pytest.mark.parametrize('path', PAGES)
 def test_no_inline_event_handlers(client, path):
-    body = client.get(path).data.decode()
-    assert 'onclick=' not in body
+    """Any on*= attribute, not just onclick: base.html promoted its
+    async stylesheets with an inline onload, which the policy forbids
+    just the same."""
+    handlers = re.findall(r'\son[a-z]+\s*=', client.get(path).data.decode())
+    assert handlers == [], f'{path}: {set(handlers)}'
 
 
 @pytest.mark.parametrize('path', PAGES)

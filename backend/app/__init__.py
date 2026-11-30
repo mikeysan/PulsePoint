@@ -48,9 +48,22 @@ def create_app(config_name=None):
             force_https=True,
             strict_transport_security=True,
             content_security_policy={
-                'default-src': ["'self'", 'https://cdn.jsdelivr.net'],
-                'style-src': ["'self'", 'https://cdn.jsdelivr.net'],
+                'default-src': ["'self'"],
+                # jsdelivr stays for the feed page's Bootstrap. Everything
+                # the globe runs — d3, topojson, the atlas, Inter — is
+                # served from this project, so no other origin is needed.
                 'script-src': ["'self'", 'https://cdn.jsdelivr.net'],
+                # 'unsafe-inline' is deliberate and limited to styles:
+                # base.html inlines its critical CSS as a performance
+                # feature, and both pages still set style attributes from
+                # JavaScript. Injected styling is a far weaker vector than
+                # injected script, which the line above forbids outright.
+                'style-src': [
+                    "'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net'
+                ],
+                'font-src': ["'self'"],
+                'img-src': ["'self'", 'data:'],
+                'connect-src': ["'self'"],
             },
         )
 

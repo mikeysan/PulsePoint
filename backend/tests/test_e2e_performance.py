@@ -30,6 +30,15 @@ BASE_URL = os.getenv('PULSEPOINT_E2E_URL', 'http://localhost:5000')
 # at a server.
 CHROME_PATH = os.getenv('PULSEPOINT_CHROME_PATH')
 
+# A second instance, run with FLASK_ENV=production so Talisman sends the
+# real policy. The dev server at BASE_URL sends no security headers at all,
+# so it cannot answer whether the pages survive them. Start one with:
+#
+#   cd backend && FLASK_ENV=production SECRET_KEY=x CACHE_TYPE=SimpleCache \
+#       TALISMAN_FORCE_HTTPS=true python -c \
+#       "from wsgi import app; app.run(port=5001)"
+PROD_URL = os.getenv('PULSEPOINT_PROD_URL', 'http://127.0.0.1:5001')
+
 
 @pytest.fixture(scope="session")
 def base_url():
@@ -39,6 +48,19 @@ def base_url():
     except requests.RequestException as exc:
         pytest.skip(f"No PulsePoint instance at {BASE_URL} ({type(exc).__name__})")
     return BASE_URL
+
+
+@pytest.fixture(scope="session")
+def prod_url():
+    """A production-mode instance; skips if nothing is serving there."""
+    try:
+        requests.get(f"{PROD_URL}/api/health",
+                     headers={'X-Forwarded-Proto': 'https'},
+                     timeout=2, allow_redirects=False)
+    except requests.RequestException as exc:
+        pytest.skip(f"No production-mode instance at {PROD_URL} "
+                    f"({type(exc).__name__})")
+    return PROD_URL
 
 
 @pytest_asyncio.fixture
@@ -908,3 +930,66 @@ class TestServiceWorkerFreshness:
             assert await page.locator('#globe-container').count() == 1
         finally:
             await page.context.set_offline(False)
+
+
+@pytest.mark.asyncio
+class TestPagesSurviveTheProductionPolicy:
+    """The policy and the pages have to work at the same time.
+
+    Before the delivery layer was fixed this failed on six counts: d3 and
+    topojson from other origins, the Inter stylesheet, five inline script
+    blocks, four inline handlers, and inline styles. The globe rendered
+    nothing — d3 undefined, no SVG, zero countries.
+    """
+
+    @pytest.mark.parametrize('path', ['/', '/feed'])
+    async def test_the_page_loads_clean_under_the_policy(
+        self, browser_context, prod_url: str, path: str
+    ):
+        page = await browser_context.new_page()
+        # Talisman redirects to https without this; nginx sets it in
+        # production.
+        await page.set_extra_http_headers({'X-Forwarded-Proto': 'https'})
+
+        # Talisman redirects http to https, and the service worker
+        # machinery does not carry the X-Forwarded-Proto header this
+        # harness uses to pretend the connection is already secure. In
+        # production it genuinely is, so this one is the harness talking.
+        harness_noise = 'The script resource is behind a redirect'
+
+        problems = []
+        page.on('console', lambda m: problems.append(m.text)
+                if m.type == 'error' and harness_noise not in m.text else None)
+        page.on('pageerror', lambda e: problems.append(str(e)))
+
+        try:
+            await page.goto(f"{prod_url}{path}", wait_until="load", timeout=45000)
+            await page.wait_for_timeout(5000)
+            assert problems == [], f'{path}: {problems[:3]}'
+        finally:
+            await page.close()
+
+    async def test_the_globe_actually_renders_under_the_policy(
+        self, browser_context, prod_url: str
+    ):
+        """A clean console on a page that drew nothing would pass the test
+        above: that is exactly what the blocked version did."""
+        page = await browser_context.new_page()
+        await page.set_extra_http_headers({'X-Forwarded-Proto': 'https'})
+
+        try:
+            await page.goto(prod_url, wait_until="load", timeout=45000)
+            await page.wait_for_selector('path.country', state='attached',
+                                         timeout=30000)
+
+            state = await page.evaluate("""() => ({
+                d3: typeof window.d3,
+                topojson: typeof window.topojson,
+                countries: document.querySelectorAll('path.country').length,
+            })""")
+
+            assert state['d3'] != 'undefined'
+            assert state['topojson'] != 'undefined'
+            assert state['countries'] > 100
+        finally:
+            await page.close()
