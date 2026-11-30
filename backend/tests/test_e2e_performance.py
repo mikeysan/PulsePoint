@@ -1086,3 +1086,91 @@ class TestPagesSurviveTheProductionPolicy:
             assert state['countries'] > 100
         finally:
             await page.close()
+
+
+@pytest.mark.asyncio
+class TestSourcesViewInteraction:
+    """The Sources view's targets and timing.
+
+    Clicking a country did nothing unless you hit a 22px beacon, the
+    drawer waited out a 1.2s flight before showing anything, and the
+    keyboard could only ever open the country with the most stories.
+    """
+
+    async def _sources(self, page, base_url):
+        await page.goto(base_url, wait_until="networkidle")
+        await page.wait_for_selector('g.marker-group', state='attached',
+                                     timeout=30000)
+        await page.click('#view-sources')
+
+    @staticmethod
+    def _feed_countries(base_url):
+        payload = requests.get(f"{base_url}/api/globe-data", timeout=30).json()
+        return {k: v for k, v in payload.items() if not k.startswith('_')}
+
+    async def test_clicking_a_country_with_a_feed_opens_its_drawer(
+        self, page: "Page", base_url: str
+    ):
+        """The obvious affordance. Only the beacon's 22px hit area worked."""
+        countries = self._feed_countries(base_url)
+
+        await self._sources(page, base_url)
+        code = await page.evaluate('''
+            () => {
+                const path = document.querySelector('path.country[data-feed-country]');
+                if (!path) throw new Error('no landmass carries a feed country');
+                path.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+                return path.getAttribute('data-feed-country');
+            }
+        ''')
+
+        await page.wait_for_selector('#sideDrawer.active', timeout=15000)
+        assert countries[code]['name'] in await page.inner_text('#drawerTitle')
+
+    async def test_the_drawer_opens_without_waiting_for_the_flight(
+        self, page: "Page", base_url: str
+    ):
+        """It used to render its stories only after a 1.2s animation, with
+        nothing on screen meanwhile — the skeletons it drew were behind a
+        drawer that had not opened yet."""
+        await self._sources(page, base_url)
+        await page.evaluate("""
+            () => document.querySelector('g.marker-group .hit-area')
+                .dispatchEvent(new MouseEvent('click', {bubbles: true}))
+        """)
+
+        await page.wait_for_selector('#sideDrawer.active', timeout=700)
+        assert await page.locator('#drawerContent .drawer-card').count() > 0
+
+    async def test_beacons_are_reachable_by_keyboard(
+        self, page: "Page", base_url: str
+    ):
+        """Enter on the globe opens the highest-count country and always
+        did, so most feed countries could not be reached at all."""
+        countries = self._feed_countries(base_url)
+
+        await self._sources(page, base_url)
+        focusable = await page.evaluate('''
+            () => [...document.querySelectorAll('g.marker-group')]
+                .filter(g => g.getAttribute('tabindex') === '0').length
+        ''')
+        assert focusable == len(countries)
+
+    async def test_enter_on_a_focused_beacon_opens_that_country(
+        self, page: "Page", base_url: str
+    ):
+        countries = self._feed_countries(base_url)
+        quietest = min(countries.values(), key=lambda c: c['story_count'])
+
+        await self._sources(page, base_url)
+        await page.evaluate("""
+            (name) => {
+                const group = [...document.querySelectorAll('g.marker-group')]
+                    .find(g => g.__data__.properties.name === name);
+                group.focus();
+            }
+        """, quietest['name'])
+        await page.keyboard.press('Enter')
+
+        await page.wait_for_selector('#sideDrawer.active', timeout=15000)
+        assert quietest['name'] in await page.inner_text('#drawerTitle')

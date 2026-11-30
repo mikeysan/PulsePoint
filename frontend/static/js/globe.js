@@ -140,6 +140,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     // browser rather than shipping coordinates for all 174.
     let countryFeatures = {};
 
+    // Feed countries by atlas feature id, so clicking a landmass in the
+    // Sources view opens the same drawer its beacon does.
+    let feedCountryByFeature = {};
+
     // 'sources' draws beacons where the feeds are; 'coverage' fills the
     // countries the stories talk about. They swap rather than overlay:
     // both want the fill channel.
@@ -460,6 +464,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (feature.id) countryFeatures[feature.id] = feature;
         });
 
+        // Which landmass belongs to which feed country. The payload keys
+        // countries by alpha-2 and the atlas by ISO numeric, so rather
+        // than carry a second code table this asks the geometry: a feed's
+        // configured coordinates are a city inside its own country.
+        Object.values(globeData).forEach(country => {
+            const feature = countries.features.find(
+                f => f.id && d3.geoContains(f, [country.lng, country.lat])
+            );
+            if (feature) feedCountryByFeature[feature.id] = country;
+        });
+
         gLand.selectAll('path')
             .data(countries.features)
             .enter()
@@ -469,6 +484,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             .attr('stroke', '#1e293b')
             .attr('stroke-width', 0.5)
             .attr('class', 'country')
+            // Which feed country this landmass holds, so the Sources view
+            // can open its drawer from the whole shape rather than only a
+            // 22px beacon.
+            .attr('data-feed-country', d => {
+                const country = feedCountryByFeature[d.id];
+                return country ? country.id : null;
+            })
             .style('transition', 'fill 0.2s')
             .on('mouseover', function (event, d) {
                 d3.select(this).attr('fill', d3.color(landFill(d)).brighter(0.4));
@@ -479,11 +501,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                 hideTooltip();
             })
             .on('click', function (event, d) {
-                if (currentView !== 'coverage') return;
-                if (!mentionsFor(d.id)) return;
-                openCoverageDrawer(d.id);
+                if (currentView === 'coverage') {
+                    if (mentionsFor(d.id)) openCoverageDrawer(d.id);
+                    return;
+                }
+
+                const country = feedCountryByFeature[d.id];
+                if (country) openDrawer(country);
             })
             .on('keydown', function (event, d) {
+                // Coverage only: in Sources the beacon is this country's
+                // tab stop, and two stops for one country is noise.
                 if (currentView !== 'coverage') return;
                 if (event.key !== 'Enter' && event.key !== ' ') return;
                 if (!mentionsFor(d.id)) return;
@@ -562,6 +590,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                 hideTooltip();
                 syncRotationState();
                 openDrawer(d.properties);
+            })
+            .on('keydown', (event, d) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+
+                event.preventDefault();
+                event.stopPropagation();
+                openDrawer(d.properties);
+            })
+            .attr('tabindex', 0)
+            .attr('role', 'button')
+            .attr('aria-label', d => {
+                const count = d.properties.story_count;
+                return `${d.properties.name}, ${count} `
+                    + `${count === 1 ? 'story' : 'stories'}`;
             });
 
         // Invisible hit-area circle for accessible 44px minimum target size
@@ -1550,25 +1592,25 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
-        content.innerHTML = Array(3).fill(0).map(() => `
-            <div class="drawer-card skeleton">
-                <div class="skeleton-title"></div>
-                <div class="skeleton-meta"></div>
-                <div class="skeleton-text"></div>
-            </div>
-        `).join('');
+        // Open first, fly second. This used to wait out a 1.2s flight
+        // before showing anything — and the skeleton cards it rendered to
+        // cover that wait were inside a drawer that had not opened yet, so
+        // the reader watched an unchanged globe and then a finished list.
+        drawer.classList.add('active');
+        backdrop.classList.add('active');
+        drawer.setAttribute('aria-hidden', 'false');
 
-        flyToCountry(data, 1200).then(() => {
-            drawer.classList.add('active');
-            backdrop.classList.add('active');
-            drawer.setAttribute('aria-hidden', 'false');
+        if (focusTrapCleanup) focusTrapCleanup();
+        focusTrapCleanup = activateFocusTrap(drawer);
 
-            // Activate focus trap after drawer is visible
-            if (focusTrapCleanup) focusTrapCleanup();
-            focusTrapCleanup = activateFocusTrap(drawer);
+        if (prefersReducedMotion) {
+            projection.rotate([-data.lng, -data.lat]);
+            scheduleRedraw();
+        } else {
+            flyToCountry(data, 900);
+        }
 
-            // Render content after flyTo completes so skeletons are visible
-            // for the full duration of the globe rotation animation
+        {
             const recencyPriority = { breaking: 0, recent: 1, old: 2 };
             const sortedStories = [...data.stories].sort((a, b) => {
                 const priorityA = recencyPriority[a.recency || 'old'];
@@ -1621,7 +1663,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             setTimeout(() => {
                 closeBtn.focus();
             }, 100);
-        });
+        }
     }
 
     /**
