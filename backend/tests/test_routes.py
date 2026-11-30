@@ -216,3 +216,152 @@ class TestVitalsBeacon:
                                content_type='application/json')
 
         assert response.status_code == 413
+
+
+class TestSourcesPage:
+    """Where you look when a country has gone quiet."""
+
+    def test_sources_page_lists_every_active_feed(self, client):
+        body = client.get('/sources').data.decode()
+
+        for feed in client.application.config['RSS_FEEDS']:
+            assert feed['name'] in body, feed['name']
+
+    def test_sources_page_renders_with_nothing_recorded(self, client):
+        """A cold cache is the first thing anyone will hit."""
+        from app import cache
+
+        with client.application.app_context():
+            cache.clear()
+
+        response = client.get('/sources')
+
+        assert response.status_code == 200
+        assert b'not checked' in response.data
+
+    def test_sources_page_names_a_dark_country(self, client):
+        from unittest.mock import patch
+
+        from app.models import FeedResult
+        from app.services.feed_health import record
+
+        feeds = [{'name': 'Only Feed', 'url': 'http://ph.example/rss',
+                  'country_iso': 'PH', 'lat': 0.0, 'lng': 0.0,
+                  'region_name': 'Manila'}]
+
+        with client.application.app_context():
+            with patch.dict(client.application.config, {'RSS_FEEDS': feeds}):
+                record([FeedResult(source='Only Feed',
+                                   url='http://ph.example/rss',
+                                   success=False, error='HTTP 403')])
+
+            with patch.dict(client.application.config, {'RSS_FEEDS': feeds}):
+                body = client.get('/sources').data.decode()
+
+        assert 'Philippines' in body
+        assert 'HTTP 403' in body
+
+
+class TestSourcesPageReporting:
+    """The parts of the health surface that had no test at all."""
+
+    PH = [{'name': 'Only Feed', 'url': 'http://ph.example/rss',
+           'country_iso': 'PH', 'lat': 0.0, 'lng': 0.0, 'region_name': 'Manila'}]
+
+    @staticmethod
+    def _plant(client, feeds, results):
+        """Record health and seed the article cache.
+
+        Without the seed, /feed's own fetch would run for real and
+        overwrite the planted state with the live feeds' outcomes.
+        """
+        from unittest.mock import patch
+
+        from app import cache
+        from app.services.articles import ARTICLES_CACHE_KEY
+        from app.services.feed_health import record
+
+        with client.application.app_context():
+            with patch.dict(client.application.config, {'RSS_FEEDS': feeds}):
+                record(results)
+            cache.set(ARTICLES_CACHE_KEY, [], timeout=600)
+
+    def test_the_feed_page_names_a_dark_country(self, client):
+        from unittest.mock import patch
+
+        from app.models import FeedResult
+
+        self._plant(client, self.PH, [
+            FeedResult(source='Only Feed', url='http://ph.example/rss',
+                       success=False, error='HTTP 403'),
+        ])
+
+        with patch.dict(client.application.config, {'RSS_FEEDS': self.PH}):
+            body = client.get('/feed').data.decode()
+
+        assert 'Philippines has no sources' in body
+        assert 'href="/sources"' in body
+
+    def test_the_feed_page_says_nothing_while_coverage_is_intact(self, client):
+        from unittest.mock import patch
+
+        from app.models import Article, FeedResult
+
+        self._plant(client, self.PH, [
+            FeedResult(source='Only Feed', url='http://ph.example/rss',
+                       articles=[Article(title='t', link='http://ph.example/1',
+                                         summary='.', source='Only Feed')]),
+        ])
+
+        with patch.dict(client.application.config, {'RSS_FEEDS': self.PH}):
+            body = client.get('/feed').data.decode()
+
+        assert 'has no sources' not in body
+
+    def test_sources_lists_failures_first(self, client):
+        """Why anyone opens the page. With 35 rows, three failures sorted
+        to the bottom is the difference between useful and a wall."""
+        from unittest.mock import patch
+
+        from bs4 import BeautifulSoup
+
+        from app.models import Article, FeedResult
+
+        def ok(name, url):
+            return FeedResult(source=name, url=url, articles=[
+                Article(title='t', link=f'{url}/1', summary='.', source=name)])
+
+        # Config order deliberately puts the failure last, so an unsorted
+        # page and a reversed sort both fail this.
+        feeds = [
+            {'name': name, 'url': f'http://{name.lower()}.example/rss',
+             'country_iso': 'GB', 'lat': 0.0, 'lng': 0.0, 'region_name': 'x'}
+            for name in ('Alpha', 'Bravo', 'Charlie', 'Zulu')
+        ]
+        self._plant(client, feeds, [
+            ok('Alpha', 'http://alpha.example/rss'),
+            ok('Bravo', 'http://bravo.example/rss'),
+            FeedResult(source='Zulu', url='http://zulu.example/rss',
+                       success=False, error='HTTP 500'),
+            # Charlie is never recorded, so it reads as 'not checked'.
+        ])
+
+        with patch.dict(client.application.config, {'RSS_FEEDS': feeds}):
+            soup = BeautifulSoup(client.get('/sources').data, 'html.parser')
+
+        order = [cell.get_text(strip=True)
+                 for cell in soup.select('.source-name')]
+        assert order == ['Zulu', 'Charlie', 'Alpha', 'Bravo']
+
+    def test_a_cold_cache_does_not_read_as_total_failure(self, client):
+        """Every deploy restarts the server. '0 of 35 reporting' on the
+        first visit afterwards reads as everything having failed."""
+        from app import cache
+
+        with client.application.app_context():
+            cache.clear()
+
+        body = client.get('/sources').data.decode()
+
+        assert '0 of' not in body
+        assert 'Nothing checked yet' in body

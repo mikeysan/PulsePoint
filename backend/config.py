@@ -76,7 +76,11 @@ class ProductionConfig(Config):
     DEBUG = False
     TESTING = False
     TALISMAN_FORCE_HTTPS = True
-    CACHE_TYPE = "RedisCache"
+    # Redis by default, but overridable like every other setting here.
+    # Hardcoded, this silently ignored CACHE_TYPE and made production
+    # unrunnable without a Redis to connect to — including for anyone
+    # checking that the pages survive the security headers.
+    CACHE_TYPE = os.getenv("CACHE_TYPE", "RedisCache")
 
     @classmethod
     def validate(cls):

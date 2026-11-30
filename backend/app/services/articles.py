@@ -11,6 +11,7 @@ from flask import current_app
 
 from .. import cache
 from ..utils.async_helpers import run_coro
+from .feed_health import record
 from .rss_reader import RSSReader
 
 logger = logging.getLogger(__name__)
@@ -35,6 +36,10 @@ def get_articles():
     )
 
     feed_results = run_coro(reader.fetch_all_feeds, current_app.config['RSS_FEEDS'])
+
+    # Both fetch sites record, or health goes stale whenever only one of
+    # them has run.
+    record(feed_results)
     articles = reader.get_all_articles(feed_results)
 
     cache.set(

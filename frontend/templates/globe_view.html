@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PulsePoint - World View</title>
 
-    <!-- PulsePoint Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
+
 
     <!-- Custom CSS -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/globe.css') }}">
 
-    <!-- D3.js -->
-    <script src="https://d3js.org/d3.v7.min.js"></script>
-    <script src="https://unpkg.com/topojson@3"></script>
+    <!-- D3.js, served from this project: see static/vendor -->
+    <script src="{{ url_for('static', filename='vendor/d3.v7.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='vendor/topojson-client.v3.min.js') }}"></script>
     {% include '_theme.html' %}
 </head>
 <body>
@@ -32,7 +32,8 @@
 
     <!-- Timestamp Display -->
     <div id="globe-timestamp" class="globe-timestamp" title="Last data refresh time">
-        Loading...
+        <span id="globe-updated">Loading...</span>
+        <span id="globe-stats" class="globe-stats"></span>
     </div>
 
     <!-- Main Container -->
@@ -64,6 +65,8 @@
     <!-- Keyboard instructions for screen readers -->
     <div id="globe-instructions" class="visually-hidden">
         Use arrow keys to rotate the globe. Press Enter or Space to select a country and view its news stories.
+        Two views are available: Sources shows the countries you have feeds for, and Coverage fills the countries
+        the stories mention. In Coverage, Tab steps through the mentioned countries.
     </div>
 
     <!-- Live region for screen reader announcements -->
@@ -76,7 +79,6 @@
     <div
         id="drawerBackdrop"
         class="drawer-backdrop"
-        onclick="closeDrawer()"
         aria-hidden="true"></div>
     <div
         id="sideDrawer"
@@ -89,7 +91,6 @@
             <h2 id="drawerTitle" class="drawer-title">Country Name</h2>
             <button
                 class="drawer-close"
-                onclick="closeDrawer()"
                 aria-label="Close news drawer">&times;</button>
         </header>
         <div id="drawerContent" class="drawer-content" role="region" aria-live="polite">
@@ -99,6 +100,11 @@
 
     <!-- Controls / Navigation -->
     <nav class="globe-nav" aria-label="Globe navigation">
+        <div class="view-toggle" role="group" aria-label="Globe view">
+            <button id="view-sources" class="view-button" aria-pressed="true">Sources</button>
+            <button id="view-coverage" class="view-button" aria-pressed="false">Coverage</button>
+        </div>
+        <div class="globe-nav-row">
         <a href="/feed" class="globe-nav-link">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                 <path fill-rule="evenodd" d="M1 2.5A1.5 1.5 0 0 1 2.5 1h3A1.5 1.5 0 0 1 7 2.5v3A1.5 1.5 0 0 1 5.5 7h-3A1.5 1.5 0 0 1 1 5.5v-3zm8 0A1.5 1.5 0 0 1 10.5 1h3A1.5 1.5 0 0 1 15 2.5v3A1.5 1.5 0 0 1 13.5 7h-3A1.5 1.5 0 0 1 9 5.5v-3zm-8 8A1.5 1.5 0 0 1 2.5 9h3A1.5 1.5 0 0 1 7 10.5v3A1.5 1.5 0 0 1 5.5 15h-3A1.5 1.5 0 0 1 1 13.5v-3zm8 0A1.5 1.5 0 0 1 10.5 9h3a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5h-3A1.5 1.5 0 0 1 9 13.5v-3z"/>
@@ -113,23 +119,17 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
             </svg>
         </button>
+        </div>
     </nav>
 
-    <!-- Volume Legend -->
-    <div id="volume-legend" class="volume-legend" role="legend" aria-label="Story volume legend">
-        <h4>News Volume</h4>
-        <div class="legend-item">
-            <span class="legend-color high"></span>
-            <span class="legend-label">High (15+)</span>
-        </div>
-        <div class="legend-item">
-            <span class="legend-color medium"></span>
-            <span class="legend-label">Medium (8-14)</span>
-        </div>
-        <div class="legend-item">
-            <span class="legend-color low"></span>
-            <span class="legend-label">Low (1-7)</span>
-        </div>
+    <!-- Beacon key. The colour bands are rendered by renderLegend() in
+         globe.js from the same ACTIVITY_BANDS the beacons use, so the two
+         cannot drift apart. ('legend' is not an ARIA role; 'group' is.) -->
+    <div id="volume-legend" class="volume-legend" role="group" aria-label="Beacon colour and height key">
+        <h4 id="legend-title">Latest story</h4>
+        <div id="volume-legend-items"></div>
+        <p class="legend-note" id="legend-note">Height &amp; size = story count</p>
+        <p class="legend-caption" id="legend-caption"></p>
     </div>
 
     <!-- Keyboard Help Button -->
@@ -142,12 +142,9 @@
     </button>
 
     <!-- Logic -->
+    <script src="{{ url_for('static', filename='js/sw-register.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/time.js') }}"></script>
     <script src="{{ url_for('static', filename='js/bookmarks.js') }}"></script>
     <script src="{{ url_for('static', filename='js/globe.js') }}"></script>
-<script>
-document.getElementById('globe-theme-toggle')
-    .addEventListener('click', window.PulsePointTheme.cycle);
-</script>
 </body>
 </html>

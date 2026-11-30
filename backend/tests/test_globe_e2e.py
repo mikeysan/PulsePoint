@@ -11,6 +11,7 @@ import pytest
 from flask import Flask
 from bs4 import BeautifulSoup
 import json
+from pathlib import Path
 
 
 @pytest.mark.usefixtures("client")
@@ -83,7 +84,7 @@ class TestGlobeE2E:
         data = json.loads(response.data)
 
         # Get first country key (excluding _meta)
-        country_keys = [k for k in data.keys() if k != '_meta']
+        country_keys = [k for k in data.keys() if not k.startswith('_')]
         if country_keys:
             country = data[country_keys[0]]
 
@@ -111,7 +112,7 @@ class TestGlobeE2E:
         response = client.get('/api/globe-data')
         data = json.loads(response.data)
 
-        country_keys = [k for k in data.keys() if k != '_meta']
+        country_keys = [k for k in data.keys() if not k.startswith('_')]
 
         for country_key in country_keys[:3]:  # Check first 3 countries
             country = data[country_key]
@@ -170,18 +171,64 @@ class TestGlobeE2E:
         timestamp = soup.find('div', {'id': 'globe-timestamp'})
         assert timestamp is not None
 
-    def test_globe_view_has_volume_legend(self, client):
-        """Test that the globe view includes volume legend"""
+    def test_globe_view_has_beacon_legend(self, client):
+        """The legend shell ships with a mount point for the colour bands.
+
+        The bands themselves are rendered by renderLegend() from the same
+        ACTIVITY_BANDS the beacons read, so they are deliberately absent
+        from the served HTML; asserting on them here could only be done by
+        grepping the JS, which would not prove they reach the page.
+        """
         response = client.get('/globe')
         soup = BeautifulSoup(response.data, 'html.parser')
 
         legend = soup.find('div', {'id': 'volume-legend'})
         assert legend is not None
+        assert legend.get('aria-label'), 'legend needs an accessible name'
 
-        # Check for legend items
-        assert 'high' in str(legend).lower()
-        assert 'medium' in str(legend).lower()
-        assert 'low' in str(legend).lower()
+        assert legend.find('div', {'id': 'volume-legend-items'}) is not None
+
+    def test_globe_view_links_a_favicon(self, client):
+        """The globe is the landing page, so it must not 404 on its icon.
+
+        base.html carries this link, but globe_view.html is standalone and
+        does not extend it, so the browser fell back to /favicon.ico.
+        """
+        response = client.get('/globe')
+        soup = BeautifulSoup(response.data, 'html.parser')
+
+        icon = soup.find('link', rel=lambda v: v and 'icon' in v)
+        assert icon is not None, 'globe view links no favicon'
+        assert 'favicon' in icon.get('href', '')
+
+    def test_globe_page_loads_no_third_party_scripts(self, client):
+        """d3 and topojson are served from this project, not someone
+        else's CDN: three fewer origins the landing page depends on, and
+        a security policy that can forbid the rest."""
+        soup = BeautifulSoup(client.get('/globe').data, 'html.parser')
+
+        external = [s['src'] for s in soup.find_all('script', src=True)
+                    if not s['src'].startswith('/static/')]
+        assert external == []
+
+    def test_globe_page_loads_no_third_party_stylesheets(self, client):
+        """The Inter webfont is self-hosted for the same reason."""
+        soup = BeautifulSoup(client.get('/globe').data, 'html.parser')
+
+        external = [link['href'] for link in soup.find_all('link', href=True)
+                    if link.get('rel') == ['stylesheet']
+                    and not link['href'].startswith('/static/')]
+        assert external == []
+
+    def test_vendored_atlas_is_present_and_parses(self):
+        """A missing or truncated atlas leaves d3 with nothing to draw,
+        and the page's own error state would hide it."""
+        atlas_path = (Path(__file__).parents[2]
+                      / 'frontend/static/vendor/countries-110m.json')
+        assert atlas_path.exists(), f'not vendored: {atlas_path}'
+
+        atlas = json.loads(atlas_path.read_text())
+        assert len(atlas['objects']['countries']['geometries']) == 177
 
     def test_navigation_links_present(self, client):
         """Test that navigation links are present"""
@@ -203,7 +250,7 @@ class TestGlobeDataAggregation:
         response = client.get('/api/globe-data')
         data = json.loads(response.data)
 
-        country_count = len([k for k in data.keys() if k != '_meta'])
+        country_count = len([k for k in data.keys() if not k.startswith('_')])
         assert country_count >= 5  # Should have at least 5 countries
 
     def test_story_count_accuracy(self, client):
@@ -211,7 +258,7 @@ class TestGlobeDataAggregation:
         response = client.get('/api/globe-data')
         data = json.loads(response.data)
 
-        country_keys = [k for k in data.keys() if k != '_meta']
+        country_keys = [k for k in data.keys() if not k.startswith('_')]
 
         for country_key in country_keys[:5]:  # Check first 5 countries
             country = data[country_key]
@@ -225,7 +272,7 @@ class TestGlobeDataAggregation:
         response = client.get('/api/globe-data')
         data = json.loads(response.data)
 
-        country_keys = [k for k in data.keys() if k != '_meta']
+        country_keys = [k for k in data.keys() if not k.startswith('_')]
 
         for country_key in country_keys:
             country = data[country_key]

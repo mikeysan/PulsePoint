@@ -11,6 +11,7 @@ from werkzeug.exceptions import HTTPException
 
 from . import cache
 from .services.aggregator import get_globe_data
+from .utils.assets import PRECACHED, asset_version
 from .services.articles import get_articles
 from .utils.async_helpers import run_coro
 
@@ -76,7 +77,13 @@ def news_feed():
     try:
         articles = get_articles()
 
-        return render_template('index.html', articles=articles)
+        from .services.feed_health import snapshot
+
+        return render_template(
+            'index.html',
+            articles=articles,
+            dark_countries=snapshot()['dark_countries'],
+        )
 
     except Exception as e:
         current_app.logger.error(f"Error fetching news: {str(e)}")
@@ -102,6 +109,25 @@ def get_news():
     except Exception as e:
         current_app.logger.error(f"API Error: {str(e)}")
         return jsonify({'success': False, 'error': 'Failed to fetch news articles.'}), 500
+
+
+@main_bp.route('/sources')
+def sources():
+    """
+    The state of every configured feed.
+
+    Not cached: the page exists to say what is true now, and a report
+    that is itself five minutes stale is worse than none.
+    """
+    from .services.feed_health import snapshot
+
+    health = snapshot()
+
+    # Failures first — that is why anyone opens this page.
+    order = {'failing': 0, 'not checked': 1, 'ok': 2}
+    health['feeds'].sort(key=lambda row: (order[row['status']], row['name']))
+
+    return render_template('sources.html', health=health)
 
 
 @main_bp.route('/api/health')
@@ -272,8 +298,20 @@ def manifest():
 
 @main_bp.route('/sw.js')
 def service_worker():
-    """Serve PWA service worker."""
-    response = make_response(current_app.send_static_file('sw.js'))
+    """
+    Serve the PWA service worker.
+
+    Rendered rather than served as a static file so its cache name can
+    carry a fingerprint of the assets it caches. no-cache because the
+    browser must see a new worker to install one.
+    """
+    body = render_template(
+        'sw.js',
+        asset_version=asset_version(),
+        assets_to_cache=list(PRECACHED),
+    )
+
+    response = make_response(body)
     response.headers['Content-Type'] = 'application/javascript'
     response.headers['Cache-Control'] = 'no-cache'
     return response

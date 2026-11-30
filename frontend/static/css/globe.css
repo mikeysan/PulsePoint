@@ -1,8 +1,31 @@
+/* Inter, self-hosted. A variable font: one file per character subset
+   covers the whole weight range, so 400, 600 and 700 all come from
+   these two rather than six static cuts. */
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('/static/vendor/inter-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('/static/vendor/inter-latin-ext.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 :root {
     --globe-bg: #0f172a;
     --drawer-bg: #1e293b;
     --drawer-width: 400px;
     --accent-pulse: #3b82f6;
+    /* Matches the 'Live' activity band in globe.js: the ring marks breaking news. */
+    --breaking-pulse: #fb7185;
     --text-primary: #f8fafc;
     --text-secondary: #94a3b8;
     --focus-ring: #3b82f6;
@@ -79,6 +102,13 @@
 [data-theme="light"] .globe-nav-link:hover {
     color: #1a202c;
     background: rgba(255, 255, 255, 1);
+}
+
+/* The drawer summary inherits --text-primary, which is near-white, so in
+   the light theme it was white on a white panel. Affects both drawers. */
+[data-theme="light"] .country-volume-row,
+[data-theme="light"] .country-meta-row {
+    color: #1e293b;
 }
 
 [data-theme="light"] .drawer-card .meta {
@@ -329,21 +359,122 @@
     flex-shrink: 0;
 }
 
-.legend-color.high {
-    background: #ef4444;
-}
-
-.legend-color.medium {
-    background: #f59e0b;
-}
-
-.legend-color.low {
-    background: #22c55e;
-}
-
 .legend-label {
-    color: var(--text-secondary);
+    color: var(--text-primary);
     font-size: 0.75rem;
+    font-weight: 500;
+}
+
+.legend-hint {
+    color: var(--text-secondary);
+    font-size: 0.7rem;
+    margin-left: auto;
+    padding-left: 0.75rem;
+}
+
+/* SVG paths ignore outline in most engines, so the focus ring is a
+   stroke. Mentioned countries are the only focusable ones. */
+/* Countries that open something say so. Without this the globe's
+   grab cursor covers them and the click target is invisible. */
+path.country[data-feed-country],
+[data-view="coverage"] path.country[tabindex] {
+    cursor: pointer;
+}
+
+path.country:focus {
+    outline: none;
+}
+
+path.country:focus-visible {
+    outline: none;
+    stroke: var(--focus-ring);
+    stroke-width: 2px;
+}
+
+.view-toggle {
+    display: flex;
+    background: rgba(15, 23, 42, 0.8);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.view-button {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-family: 'Inter', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 500;
+    padding: 0.5rem 0.9rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.view-button:hover {
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.view-button.active {
+    color: var(--text-primary);
+    background: rgba(59, 130, 246, 0.25);
+}
+
+.view-button:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+}
+
+/* Only drawn when a country has lost every source. Routine feed
+   failures never reach this, so it can afford to be noticed. */
+.globe-dark {
+    display: block;
+    margin-top: 0.3rem;
+    padding-top: 0.3rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 0.7rem;
+}
+
+.globe-dark a {
+    color: #fbbf24;
+    text-decoration: none;
+    border-bottom: 1px dotted currentColor;
+}
+
+.globe-dark a:hover,
+.globe-dark a:focus {
+    color: #fcd34d;
+}
+
+.globe-stats {
+    display: block;
+    margin-top: 0.2rem;
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    opacity: 0.85;
+}
+
+.legend-caption {
+    color: var(--text-secondary);
+    font-size: 0.68rem;
+    font-style: italic;
+    margin: 0.4rem 0 0 0;
+    max-width: 14rem;
+}
+
+.legend-caption:empty {
+    display: none;
+}
+
+.legend-note {
+    color: var(--text-secondary);
+    font-size: 0.7rem;
+    margin: 0.75rem 0 0 0;
+    padding-top: 0.5rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 /* --- Logo Overlay --- */
@@ -485,6 +616,16 @@ body {
     left: 20px;
     z-index: 10;
     font-family: 'Inter', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.globe-nav-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
 }
 
 .globe-nav-link {
@@ -533,7 +674,7 @@ body {
 
 .location-pulse {
     fill: none;
-    stroke: var(--accent-pulse);
+    stroke: var(--breaking-pulse);
     stroke-width: 2px;
     stroke-opacity: 0.8;
     pointer-events: none;
@@ -706,6 +847,45 @@ body {
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.5px;
+}
+
+.drawer-source-group {
+    margin-bottom: 1.25rem;
+}
+
+.drawer-source-name {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0 0 0.5rem 0;
+    padding-bottom: 0.35rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    color: var(--text-secondary);
+    font-family: 'Inter', sans-serif;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.drawer-source-count {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    padding: 1px 8px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+[data-theme="light"] .drawer-source-name {
+    color: #475569;
+    border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="light"] .drawer-source-count {
+    background: rgba(0, 0, 0, 0.06);
+    color: #1e293b;
 }
 
 /* --- News Cards in Drawer --- */
@@ -1073,7 +1253,7 @@ body {
 
 .keyboard-help-button {
     position: fixed;
-    bottom: 60px;
+    bottom: 112px;
     left: 20px;
     width: 44px;
     height: 44px;
