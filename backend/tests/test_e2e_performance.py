@@ -874,6 +874,22 @@ class TestServiceWorkerFreshness:
             "() => !!navigator.serviceWorker.controller", timeout=30000
         )
 
+    async def test_the_landing_page_registers_the_worker(
+        self, page: "Page", base_url: str
+    ):
+        """/ is the landing page and the manifest's start_url, but the
+        registration lived in a script only base.html loads — so a visitor
+        who never opened /feed got none of the offline behaviour, and an
+        installed app might never register at all."""
+        await page.goto(base_url, wait_until="networkidle")
+
+        registered = await page.evaluate("""async () => Promise.race([
+            navigator.serviceWorker.ready.then(() => true),
+            new Promise(done => setTimeout(() => done(false), 8000)),
+        ])""")
+
+        assert registered, 'the landing page registered no service worker'
+
     async def test_repeat_api_requests_reach_the_server(
         self, page: "Page", base_url: str
     ):

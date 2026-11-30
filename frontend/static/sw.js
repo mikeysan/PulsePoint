@@ -18,6 +18,7 @@ const ASSETS_TO_CACHE = [
     '/static/css/globe.css',
     '/static/js/theme.js',
     '/static/js/app-init.js',
+    '/static/js/sw-register.js',
     '/static/js/vitals.js',
     '/static/js/time.js',
     '/static/js/bookmarks.js',
