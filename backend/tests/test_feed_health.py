@@ -194,3 +194,70 @@ def test_snapshot_survives_a_cache_that_returns_nothing(app):
 
     assert [r['status'] for r in result['feeds']] == ['not checked']
     assert result['dark_countries'] == []
+
+
+class TestBothFetchSitesRecord:
+    """Health must not go stale because only one of the two fetches ran."""
+
+    @pytest.mark.asyncio
+    async def test_the_globe_fetch_records_health(self, app):
+        from unittest.mock import AsyncMock
+
+        from app.services.aggregator import get_globe_data
+
+        with patch.dict(app.config, {'RSS_FEEDS': ONE}):
+            with patch('app.services.aggregator.RSSReader') as Reader:
+                Reader.return_value.fetch_all_feeds = AsyncMock(return_value=[
+                    failed_result('Inquirer', 'http://ph.example/rss'),
+                ])
+                with patch('app.services.aggregator.cache') as globe_cache:
+                    globe_cache.get.return_value = None
+                    await get_globe_data()
+
+            assert row_for('Inquirer')['status'] == 'failing'
+
+    def test_the_feed_fetch_records_health(self, app):
+        from app.services.articles import get_articles
+
+        async def canned(self, feeds_config):
+            return [failed_result('Inquirer', 'http://ph.example/rss')]
+
+        with patch.dict(app.config, {'RSS_FEEDS': ONE}):
+            with patch('app.services.rss_reader.RSSReader.fetch_all_feeds',
+                       new=canned):
+                with patch('app.services.articles.cache') as feed_cache:
+                    feed_cache.get.return_value = None
+                    get_articles()
+
+            assert row_for('Inquirer')['status'] == 'failing'
+
+    @pytest.mark.asyncio
+    async def test_the_payload_carries_the_dark_countries(self, app):
+        from unittest.mock import AsyncMock
+
+        from app.services.aggregator import get_globe_data
+
+        pair = feeds(('A', 'http://a.example/rss', 'CA'),
+                     ('B', 'http://b.example/rss', 'CA'))
+
+        async def aggregate(results):
+            with patch('app.services.aggregator.RSSReader') as Reader:
+                Reader.return_value.fetch_all_feeds = AsyncMock(
+                    return_value=results)
+                with patch('app.services.aggregator.cache') as globe_cache:
+                    globe_cache.get.return_value = None
+                    return await get_globe_data()
+
+        with patch.dict(app.config, {'RSS_FEEDS': pair}):
+            data = await aggregate([
+                failed_result('A', 'http://a.example/rss'),
+                ok_result('B', 'http://b.example/rss'),
+            ])
+            assert data['_meta']['dark_countries'] == []
+
+            data = await aggregate([
+                failed_result('A', 'http://a.example/rss'),
+                failed_result('B', 'http://b.example/rss'),
+            ])
+
+        assert [d['iso'] for d in data['_meta']['dark_countries']] == ['CA']

@@ -7,6 +7,8 @@ from utils.gazetteer_loader import load_gazetteer
 
 from .. import cache
 from ..utils.security import sanitize_html
+from .countries import _get_country_details
+from .feed_health import record, snapshot
 from .geotag import tag
 from .rss_reader import RSSReader
 
@@ -55,6 +57,11 @@ async def get_globe_data() -> Dict[str, Any]:
     # RSSReader.fetch_all_feeds takes a list of dicts with 'name' and 'url'
     # We can pass the whole config list as it contains those keys
     results = await reader.fetch_all_feeds(feeds_config)
+
+    # Recorded here rather than by a poller: this is the fetch the globe
+    # is about to render, so the health it reports describes the same
+    # moment rather than some other one.
+    record(results)
 
     # 4. Aggregate & Transform
     globe_data = {}
@@ -180,6 +187,9 @@ async def get_globe_data() -> Dict[str, Any]:
             [k for k in globe_data.keys() if not k.startswith('_')]
         )
         globe_data['_meta']['total_stories'] = total_stories
+        # Countries where every feed is failing. The pages stay silent
+        # unless this is non-empty.
+        globe_data['_meta']['dark_countries'] = snapshot()['dark_countries']
 
         
     # 6. Cache the result
@@ -224,147 +234,6 @@ def _record_mentions(article, mentions: Dict[str, Any], gazetteer: Dict[str, Any
         entry['count'] += 1
 
 
-def _get_country_details(iso_code: str) -> Dict[str, Any]:
-    """Helper to map ISO codes to country metadata."""
-    defaults = {
-        'iso_numeric': None,
-        'name': iso_code,
-        'area_sq_km': None,
-        'population': None,
-        'languages': []
-    }
-    
-    # Data source: roughly 2024 estimates
-    data = {
-        'NG': {
-            'iso_numeric': '566',
-            'name': 'Nigeria',
-            'area_sq_km': 923768,
-            'population': 223800000,
-            'languages': ['English']
-        },
-        'GB': {
-            'iso_numeric': '826',
-            'name': 'United Kingdom',
-            'area_sq_km': 242495,
-            'population': 67700000,
-            'languages': ['English']
-        },
-        'US': {
-            'iso_numeric': '840',
-            'name': 'United States',
-            'area_sq_km': 9833520,
-            'population': 334900000,
-            'languages': ['English']
-        },
-        'QA': {
-            'iso_numeric': '634',
-            'name': 'Qatar',
-            'area_sq_km': 11586,
-            'population': 2700000,
-            'languages': ['Arabic']
-        },
-        'CA': {
-            'iso_numeric': '124',
-            'name': 'Canada',
-            'area_sq_km': 9984670,
-            'population': 40000000,
-            'languages': ['English', 'French']
-        },
-        'AU': {
-            'iso_numeric': '036',
-            'name': 'Australia',
-            'area_sq_km': 7692024,
-            'population': 26500000,
-            'languages': ['English']
-        },
-        'KE': {
-            'iso_numeric': '404',
-            'name': 'Kenya',
-            'area_sq_km': 580367,
-            'population': 56000000,
-            'languages': ['Swahili', 'English']
-        },
-        'IN': {
-            'iso_numeric': '356',
-            'name': 'India',
-            'area_sq_km': 3287263,
-            'population': 1428000000,
-            'languages': ['Hindi', 'English']
-        },
-        'PK': {
-            'iso_numeric': '586',
-            'name': 'Pakistan',
-            'area_sq_km': 881913,
-            'population': 240000000,
-            'languages': ['Urdu', 'English']
-        },
-        'SG': {
-            'iso_numeric': '702',
-            'name': 'Singapore',
-            'area_sq_km': 728,
-            'population': 5900000,
-            'languages': ['English', 'Malay', 'Mandarin', 'Tamil']
-        },
-        'PH': {
-            'iso_numeric': '608',
-            'name': 'Philippines',
-            'area_sq_km': 300000,
-            'population': 117000000,
-            'languages': ['Filipino', 'English']
-        },
-        'BD': {
-            'iso_numeric': '050',
-            'name': 'Bangladesh',
-            'area_sq_km': 148460,
-            'population': 173000000,
-            'languages': ['Bengali']
-        },
-        'LK': {
-            'iso_numeric': '144',
-            'name': 'Sri Lanka',
-            'area_sq_km': 65610,
-            'population': 22000000,
-            'languages': ['Sinhala', 'Tamil']
-        },
-        'AE': {
-            'iso_numeric': '784',
-            'name': 'United Arab Emirates',
-            'area_sq_km': 83600,
-            'population': 9500000,
-            'languages': ['Arabic']
-        },
-        'KR': {
-            'iso_numeric': '410',
-            'name': 'South Korea',
-            'area_sq_km': 100210,
-            'population': 51700000,
-            'languages': ['Korean']
-        },
-        'IL': {
-            'iso_numeric': '376',
-            'name': 'Israel',
-            'area_sq_km': 22072,
-            'population': 9700000,
-            'languages': ['Hebrew']
-        },
-        'GH': {
-            'iso_numeric': '288',
-            'name': 'Ghana',
-            'area_sq_km': 238535,
-            'population': 34000000,
-            'languages': ['English']
-        },
-        'TH': {
-            'iso_numeric': '764',
-            'name': 'Thailand',
-            'area_sq_km': 513120,
-            'population': 71800000,
-            'languages': ['Thai']
-        }
-    }
-    
-    return data.get(iso_code, defaults)
 
 
 def _to_utc(published_date: datetime) -> datetime:

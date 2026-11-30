@@ -14,7 +14,7 @@ from typing import Any, Dict, List
 from flask import current_app
 
 from .. import cache
-from .aggregator import _get_country_details
+from .countries import _get_country_details
 
 logger = logging.getLogger(__name__)
 
