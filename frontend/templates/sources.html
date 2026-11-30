@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block title %}PulsePoint - Sources{% endblock %}
+
+{% block content %}
+<div class="news-container">
+    <div class="sources-summary">
+        <h2 class="sources-heading">Sources</h2>
+        <p class="sources-count">
+            {{ health.working }} of {{ health.total }} reporting
+        </p>
+    </div>
+
+    {% if health.dark_countries %}
+    <div class="sources-dark" role="status">
+        <strong>
+            {% if health.dark_countries | length == 1 %}
+                {{ health.dark_countries[0].name }} has no sources reporting.
+            {% else %}
+                {{ health.dark_countries | length }} countries have no sources
+                reporting:
+                {{ health.dark_countries | map(attribute='name') | join(', ') }}.
+            {% endif %}
+        </strong>
+        <span>Their stories are missing from the globe entirely.</span>
+    </div>
+    {% endif %}
+
+    <table class="sources-table">
+        <thead>
+            <tr>
+                <th scope="col">Source</th>
+                <th scope="col">Country</th>
+                <th scope="col">Status</th>
+                <th scope="col">Last success</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for feed in health.feeds %}
+            <tr class="source-row source-row--{{ feed.status | replace(' ', '-') }}">
+                <td class="source-name">{{ feed.name }}</td>
+                <td class="source-country">{{ feed.country_iso or '—' }}</td>
+                <td class="source-status">
+                    <span class="source-badge source-badge--{{ feed.status | replace(' ', '-') }}">
+                        {{ feed.status }}
+                    </span>
+                    {% if feed.error %}
+                    <span class="source-error">{{ feed.error }}</span>
+                    {% endif %}
+                    {% if feed.consecutive_failures > 1 %}
+                    <span class="source-streak">
+                        {{ feed.consecutive_failures }} in a row
+                    </span>
+                    {% endif %}
+                </td>
+                <td class="source-last">
+                    {% if feed.last_success_at %}
+                    <time data-timestamp="{{ feed.last_success_at }}">
+                        {{ feed.last_success_at }}
+                    </time>
+                    {% else %}
+                    never
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <p class="sources-note">
+        Feeds are configured in <code>backend/data/feeds.json</code>. This page
+        reflects the last fetch, which is what the globe and the feed are
+        showing.
+    </p>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/sources.js') }}" defer></script>
+{% endblock %}

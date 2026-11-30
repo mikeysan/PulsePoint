@@ -216,3 +216,47 @@ class TestVitalsBeacon:
                                content_type='application/json')
 
         assert response.status_code == 413
+
+
+class TestSourcesPage:
+    """Where you look when a country has gone quiet."""
+
+    def test_sources_page_lists_every_active_feed(self, client):
+        body = client.get('/sources').data.decode()
+
+        for feed in client.application.config['RSS_FEEDS']:
+            assert feed['name'] in body, feed['name']
+
+    def test_sources_page_renders_with_nothing_recorded(self, client):
+        """A cold cache is the first thing anyone will hit."""
+        from app import cache
+
+        with client.application.app_context():
+            cache.clear()
+
+        response = client.get('/sources')
+
+        assert response.status_code == 200
+        assert b'not checked' in response.data
+
+    def test_sources_page_names_a_dark_country(self, client):
+        from unittest.mock import patch
+
+        from app.models import FeedResult
+        from app.services.feed_health import record
+
+        feeds = [{'name': 'Only Feed', 'url': 'http://ph.example/rss',
+                  'country_iso': 'PH', 'lat': 0.0, 'lng': 0.0,
+                  'region_name': 'Manila'}]
+
+        with client.application.app_context():
+            with patch.dict(client.application.config, {'RSS_FEEDS': feeds}):
+                record([FeedResult(source='Only Feed',
+                                   url='http://ph.example/rss',
+                                   success=False, error='HTTP 403')])
+
+            with patch.dict(client.application.config, {'RSS_FEEDS': feeds}):
+                body = client.get('/sources').data.decode()
+
+        assert 'Philippines' in body
+        assert 'HTTP 403' in body

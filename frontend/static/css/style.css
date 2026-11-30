@@ -881,3 +881,119 @@ select:focus,
     color: var(--color-text-muted);
     padding: 0.5rem 0;
 }
+/* --- Sources page --- */
+.sources-summary {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.sources-heading {
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin: 0;
+}
+
+.sources-count {
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+    margin: 0;
+}
+
+/* Only drawn when a country has lost every source, which is rare enough
+   to deserve the weight. Routine feed failures never reach this. */
+.sources-dark {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    background: var(--color-source-bg);
+    color: var(--color-source-text);
+    border-radius: 8px;
+    padding: 0.85rem 1rem;
+    margin-bottom: 1.5rem;
+    font-size: 0.9rem;
+}
+
+.sources-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--color-card-bg);
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    overflow: hidden;
+    font-size: 0.9rem;
+}
+
+.sources-table th,
+.sources-table td {
+    text-align: left;
+    padding: 0.7rem 1rem;
+    border-bottom: 1px solid var(--color-border);
+    vertical-align: top;
+}
+
+.sources-table th {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--color-text-muted);
+}
+
+.sources-table tr:last-child td {
+    border-bottom: none;
+}
+
+.source-name {
+    font-weight: 600;
+}
+
+.source-badge {
+    display: inline-block;
+    border-radius: 10px;
+    padding: 1px 9px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+.source-badge--ok {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.source-badge--failing {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.source-badge--not-checked {
+    background: var(--color-border);
+    color: var(--color-text-muted);
+}
+
+.source-error,
+.source-streak {
+    display: block;
+    margin-top: 0.2rem;
+    color: var(--color-text-muted);
+    font-size: 0.78rem;
+}
+
+.sources-note {
+    margin-top: 1.25rem;
+    color: var(--color-text-muted);
+    font-size: 0.8rem;
+}
+
+[data-theme="dark"] .source-badge--ok {
+    background: rgba(34, 197, 94, 0.18);
+    color: #86efac;
+}
+
+[data-theme="dark"] .source-badge--failing {
+    background: rgba(239, 68, 68, 0.18);
+    color: #fca5a5;
+}

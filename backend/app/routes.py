@@ -105,6 +105,25 @@ def get_news():
         return jsonify({'success': False, 'error': 'Failed to fetch news articles.'}), 500
 
 
+@main_bp.route('/sources')
+def sources():
+    """
+    The state of every configured feed.
+
+    Not cached: the page exists to say what is true now, and a report
+    that is itself five minutes stale is worse than none.
+    """
+    from .services.feed_health import snapshot
+
+    health = snapshot()
+
+    # Failures first — that is why anyone opens this page.
+    order = {'failing': 0, 'not checked': 1, 'ok': 2}
+    health['feeds'].sort(key=lambda row: (order[row['status']], row['name']))
+
+    return render_template('sources.html', health=health)
+
+
 @main_bp.route('/api/health')
 def health_check():
     """
