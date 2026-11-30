@@ -79,7 +79,6 @@
     <div
         id="drawerBackdrop"
         class="drawer-backdrop"
-        onclick="closeDrawer()"
         aria-hidden="true"></div>
     <div
         id="sideDrawer"
@@ -92,7 +91,6 @@
             <h2 id="drawerTitle" class="drawer-title">Country Name</h2>
             <button
                 class="drawer-close"
-                onclick="closeDrawer()"
                 aria-label="Close news drawer">&times;</button>
         </header>
         <div id="drawerContent" class="drawer-content" role="region" aria-live="polite">
@@ -147,9 +145,5 @@
     <script src="{{ url_for('static', filename='js/time.js') }}"></script>
     <script src="{{ url_for('static', filename='js/bookmarks.js') }}"></script>
     <script src="{{ url_for('static', filename='js/globe.js') }}"></script>
-<script>
-document.getElementById('globe-theme-toggle')
-    .addEventListener('click', window.PulsePointTheme.cycle);
-</script>
 </body>
 </html>

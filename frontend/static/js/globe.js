@@ -1130,7 +1130,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <div class="keyboard-help-content">
                 <div class="keyboard-help-header">
                     <h2 id="keyboard-help-title">⌨️ Keyboard Shortcuts</h2>
-                    <button class="keyboard-help-close" aria-label="Close keyboard shortcuts help" onclick="closeKeyboardHelp()">×</button>
+                    <button class="keyboard-help-close" aria-label="Close keyboard shortcuts help">×</button>
                 </div>
                 <div class="keyboard-help-body">
                     <div class="shortcut-section">
@@ -1204,10 +1204,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
                 </div>
             </div>
-            <div class="keyboard-help-backdrop" onclick="closeKeyboardHelp()"></div>
+            <div class="keyboard-help-backdrop"></div>
         `;
 
         document.body.insertAdjacentHTML('beforeend', helpHTML);
+
+        document.querySelectorAll('.keyboard-help-close, .keyboard-help-backdrop')
+            .forEach(el => el.addEventListener('click', closeKeyboardHelp));
+
         const helpOverlay = document.getElementById('keyboard-help');
         helpOverlay.classList.add('active');
         helpOverlay.setAttribute('aria-hidden', 'false');
@@ -1743,6 +1747,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         syncRotationState();
     };
 
+    document.querySelectorAll('#drawerBackdrop, .drawer-close')
+        .forEach(el => el.addEventListener('click', () => closeDrawer()));
+
     const drawerElement = document.getElementById('sideDrawer');
     if (drawerElement) {
         const drawerObserver = new MutationObserver(() => {
@@ -1760,6 +1767,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     window.closeKeyboardHelp = closeKeyboardHelp;
+
+    const themeToggle = document.getElementById('globe-theme-toggle');
+    if (themeToggle) {
+        themeToggle.addEventListener('click', window.PulsePointTheme.cycle);
+    }
 
     const keyboardHelpButton = document.getElementById('keyboard-help-button');
     if (keyboardHelpButton) {

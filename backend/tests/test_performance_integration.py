@@ -74,9 +74,16 @@ class TestPerformanceOptimizations:
         assert "style.min.css" in template_content
         assert "defer" in template_content
 
-        # Check for performance monitoring
-        assert "performance" in template_content.lower()
-        assert "sendBeacon" in template_content
+        # Check for performance monitoring. The script itself now lives in
+        # static/js/vitals.js, because script-src forbids inline blocks; the
+        # template's job is to load it. The old assertion here looked for
+        # the word "sendBeacon", which only ever appeared in a comment
+        # inside that script saying it was NOT used.
+        assert "vitals.js" in template_content
+
+        vitals = (Path(__file__).parent.parent.parent
+                  / "frontend" / "static" / "js" / "vitals.js").read_text()
+        assert "/api/performance/vitals" in vitals
 
     def test_minified_css_exists(self):
         """Test that minified CSS file exists."""
