@@ -428,6 +428,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             );
 
             updateTimestampDisplay();
+            renderDarkCountries();
             showToast('News loaded successfully', 'success');
 
             return { worldData, apiResponse };
@@ -920,6 +921,36 @@ document.addEventListener('DOMContentLoaded', async () => {
         setTimeout(() => {
             toast.classList.remove('show');
         }, 4000);
+    }
+
+    /**
+     * Say when a country has lost every source, and otherwise say nothing.
+     *
+     * Feeds fail routinely — two of thirty-five on an ordinary afternoon —
+     * so a running count would be permanently non-green and would stop
+     * being read, the way every country being red made red meaningless
+     * before the beacons were rescaled. Only a country with nothing left
+     * reaches this, and that is rare enough to interrupt for.
+     */
+    function renderDarkCountries() {
+        const chip = document.getElementById('globe-timestamp');
+        if (!chip) return;
+
+        const existing = document.getElementById('globe-dark-countries');
+        if (existing) existing.remove();
+
+        const dark = globeMetadata.dark_countries || [];
+        if (dark.length === 0) return;
+
+        const label = dark.length === 1
+            ? `${dark[0].name} has no sources`
+            : `${dark.length} countries have no sources`;
+
+        const el = document.createElement('span');
+        el.id = 'globe-dark-countries';
+        el.className = 'globe-dark';
+        el.innerHTML = `<a href="/sources">${escapeHtml(label)}</a>`;
+        chip.appendChild(el);
     }
 
     function updateTimestampDisplay() {

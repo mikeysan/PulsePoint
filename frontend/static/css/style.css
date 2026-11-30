@@ -881,6 +881,20 @@ select:focus,
     color: var(--color-text-muted);
     padding: 0.5rem 0;
 }
+.page-dark {
+    margin: 0 0 1rem 0;
+    font-size: 0.85rem;
+}
+
+.page-dark a {
+    color: var(--color-source-text);
+    background: var(--color-source-bg);
+    border-radius: 6px;
+    padding: 0.35rem 0.7rem;
+    text-decoration: none;
+    display: inline-block;
+}
+
 /* --- Sources page --- */
 .sources-summary {
     display: flex;

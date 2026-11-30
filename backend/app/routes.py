@@ -77,7 +77,13 @@ def news_feed():
     try:
         articles = get_articles()
 
-        return render_template('index.html', articles=articles)
+        from .services.feed_health import snapshot
+
+        return render_template(
+            'index.html',
+            articles=articles,
+            dark_countries=snapshot()['dark_countries'],
+        )
 
     except Exception as e:
         current_app.logger.error(f"Error fetching news: {str(e)}")

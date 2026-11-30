@@ -76,6 +76,17 @@
     <!-- Main Content -->
     <main class="main-content" id="main-content" tabindex="-1">
         <div class="container">
+            {% if dark_countries %}
+            <p class="page-dark" role="status">
+                <a href="/sources">
+                    {% if dark_countries | length == 1 %}
+                        {{ dark_countries[0].name }} has no sources
+                    {% else %}
+                        {{ dark_countries | length }} countries have no sources
+                    {% endif %}
+                </a>
+            </p>
+            {% endif %}
             {% block content %}{% endblock %}
         </div>
     </main>

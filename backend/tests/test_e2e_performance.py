@@ -1234,3 +1234,58 @@ class TestSourcesViewInteraction:
 
         await page.wait_for_selector('#sideDrawer.active', timeout=15000)
         assert quietest['name'] in await page.inner_text('#drawerTitle')
+
+
+@pytest.mark.asyncio
+class TestDarkCountryIndicator:
+    """Silence is the signal that coverage is intact.
+
+    Two feeds failing is a normal afternoon, so a permanent '33 of 35'
+    line would become wallpaper — the same way every country being red
+    made red meaningless before the beacons were rescaled. Only a country
+    with no sources at all reaches this.
+    """
+
+    async def _with_dark(self, page, base_url, dark):
+        async def stub(route):
+            response = await route.fetch()
+            payload = await response.json()
+            payload['_meta']['dark_countries'] = dark
+            await route.fulfill(json=payload)
+
+        await page.route('**/api/globe-data', stub)
+        await page.goto(base_url, wait_until="networkidle")
+        await page.wait_for_selector('g.marker-group', state='attached',
+                                     timeout=30000)
+        await page.wait_for_timeout(800)
+
+    async def test_nothing_is_shown_while_every_country_has_a_source(
+        self, page: "Page", base_url: str
+    ):
+        await self._with_dark(page, base_url, [])
+
+        assert await page.locator('#globe-dark-countries').count() == 0
+
+    async def test_it_names_one_dark_country_and_links_to_sources(
+        self, page: "Page", base_url: str
+    ):
+        await self._with_dark(
+            page, base_url, [{'iso': 'PH', 'name': 'Philippines'}])
+
+        indicator = page.locator('#globe-dark-countries')
+        assert 'Philippines' in await indicator.inner_text()
+        assert await indicator.locator('a').get_attribute('href') == '/sources'
+
+    async def test_it_counts_rather_than_lists_when_many_are_dark(
+        self, page: "Page", base_url: str
+    ):
+        """Wording that reads well at one country tends to break at
+        fourteen, which is exactly when someone is looking at it."""
+        many = [{'iso': f'C{i}', 'name': f'Country {i}'} for i in range(14)]
+        await self._with_dark(page, base_url, many)
+
+        text = await page.inner_text('#globe-dark-countries')
+
+        assert '14' in text
+        assert 'Country 0' not in text
+        assert '1 country' not in text
