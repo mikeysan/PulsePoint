@@ -374,6 +374,13 @@
 
 /* SVG paths ignore outline in most engines, so the focus ring is a
    stroke. Mentioned countries are the only focusable ones. */
+/* Countries that open something say so. Without this the globe's
+   grab cursor covers them and the click target is invisible. */
+path.country[data-feed-country],
+[data-view="coverage"] path.country[tabindex] {
+    cursor: pointer;
+}
+
 path.country:focus {
     outline: none;
 }

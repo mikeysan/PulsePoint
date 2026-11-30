@@ -4,35 +4,10 @@
 // someone remembers to change it. Rendered by the /sw.js route.
 const CACHE_NAME = 'pulsepoint-{{ asset_version }}';
 
-// Precached so a first visit primes a cache the app can fall back on with
-// no network. Three deliberate absences:
-//
-//   '/' — its content changes with every refresh, and precaching it is
-//   what let the globe show yesterday's news indefinitely.
-//
-//   Bootstrap from jsdelivr — cache.addAll is atomic, so one blocked
-//   request rejects the install and the app gets no service worker at
-//   all. An ad-blocker or a CDN incident on a first visit was enough.
-//   It is still cached on demand; see CACHEABLE_ORIGINS.
-//
-//   Anything versioned by URL, which the browser caches anyway.
-const ASSETS_TO_CACHE = [
-    '/manifest.json',
-    '/static/css/style.min.css',
-    '/static/css/globe.css',
-    '/static/js/theme.js',
-    '/static/js/app-init.js',
-    '/static/js/sw-register.js',
-    '/static/js/vitals.js',
-    '/static/js/time.js',
-    '/static/js/bookmarks.js',
-    '/static/js/feed.js',
-    '/static/js/globe.js',
-    '/static/vendor/d3.v7.min.js',
-    '/static/vendor/topojson-client.v3.min.js',
-    '/static/vendor/countries-110m.json',
-    '/static/vendor/newspaper.svg'
-];
+// Rendered from PRECACHED in backend/app/utils/assets.py, which is also
+// what the cache name above fingerprints — one list, so a file cannot be
+// precached without being watched for changes.
+const ASSETS_TO_CACHE = {{ assets_to_cache | tojson }};
 
 // Third-party origins this app loads code from. Their URLs carry a version,
 // so they are safe to serve from cache indefinitely.
@@ -136,8 +111,11 @@ self.addEventListener('fetch', event => {
         return;
     }
 
-    // This app's own static files, and the libraries it loads by version.
+    // This app's own static files, the manifest, and the libraries it
+    // loads by version. The manifest is precached, so it has to be read
+    // from the cache too or an installed app has none offline.
     if ((sameOrigin && url.pathname.startsWith('/static/'))
+        || (sameOrigin && url.pathname === '/manifest.json')
         || CACHEABLE_ORIGINS.includes(url.origin)) {
         event.respondWith(cacheFirst(request));
         return;

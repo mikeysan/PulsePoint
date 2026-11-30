@@ -96,7 +96,7 @@ def _cache_name(client):
     return match.group(1)
 
 
-def test_the_cache_name_changes_when_a_static_file_changes(client, tmp_path):
+def test_the_cache_name_changes_when_a_static_file_changes(client):
     """The worker is cache-first over /static/*, and nothing versions
     those URLs, so edits stay frozen for returning visitors until the
     cache name changes. Deriving it from the files makes that automatic
@@ -122,3 +122,30 @@ def test_the_cache_name_changes_when_a_static_file_changes(client, tmp_path):
 def test_the_cache_name_is_stable_when_nothing_changes(client):
     """It must not churn per request, or every load evicts the cache."""
     assert _cache_name(client) == _cache_name(client)
+
+
+def test_the_cache_name_covers_every_precached_static_file(client):
+    """The worker is cache-first over everything it precaches, so a file
+    it precaches but does not fingerprint stays frozen for returning
+    visitors. The atlas is the one that bites: swapping in a
+    higher-resolution one would not invalidate anything."""
+    import os
+    import re as _re
+    from pathlib import Path
+
+    static_root = Path(__file__).parents[2] / 'frontend' / 'static'
+    listed = _re.findall(r'["\'](/static/[^"\']+)["\']',
+                         client.get('/sw.js').data.decode())
+    assert listed, 'the worker precaches nothing'
+
+    for entry in listed:
+        path = static_root / entry[len('/static/'):]
+        before = _cache_name(client)
+        original = path.stat().st_mtime
+        try:
+            os.utime(path, (original + 10, original + 10))
+            after = _cache_name(client)
+        finally:
+            os.utime(path, (original, original))
+
+        assert before != after, f'{entry} is precached but not fingerprinted'

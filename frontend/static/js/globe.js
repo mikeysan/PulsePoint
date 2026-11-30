@@ -464,15 +464,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (feature.id) countryFeatures[feature.id] = feature;
         });
 
-        // Which landmass belongs to which feed country. The payload keys
-        // countries by alpha-2 and the atlas by ISO numeric, so rather
-        // than carry a second code table this asks the geometry: a feed's
-        // configured coordinates are a city inside its own country.
+        // Which landmass belongs to which feed country, by the code the
+        // payload carries. This was inferred with d3.geoContains from the
+        // feed's own coordinates, on the assumption that a feed's city is
+        // inside its own country. It is not always: at this resolution
+        // Jerusalem falls in the Palestine polygon, and Singapore has no
+        // polygon at all, so the search walked on and handed its drawer
+        // to Malaysia.
         Object.values(globeData).forEach(country => {
-            const feature = countries.features.find(
-                f => f.id && d3.geoContains(f, [country.lng, country.lat])
-            );
-            if (feature) feedCountryByFeature[feature.id] = country;
+            if (country.iso_numeric) {
+                feedCountryByFeature[country.iso_numeric] = country;
+            }
         });
 
         gLand.selectAll('path')
@@ -1610,60 +1612,58 @@ document.addEventListener('DOMContentLoaded', async () => {
             flyToCountry(data, 900);
         }
 
-        {
-            const recencyPriority = { breaking: 0, recent: 1, old: 2 };
-            const sortedStories = [...data.stories].sort((a, b) => {
-                const priorityA = recencyPriority[a.recency || 'old'];
-                const priorityB = recencyPriority[b.recency || 'old'];
+        const recencyPriority = { breaking: 0, recent: 1, old: 2 };
+        const sortedStories = [...data.stories].sort((a, b) => {
+            const priorityA = recencyPriority[a.recency || 'old'];
+            const priorityB = recencyPriority[b.recency || 'old'];
 
-                if (priorityA !== priorityB) {
-                    return priorityA - priorityB;
-                }
+            if (priorityA !== priorityB) {
+                return priorityA - priorityB;
+            }
 
-                return new Date(b.published) - new Date(a.published);
-            });
+            return new Date(b.published) - new Date(a.published);
+        });
 
-            // Country metadata summary — provides keyboard users with
-            // the same demographic context that mouse users see in the tooltip
-            const pop = data.population ? data.population.toLocaleString() : null;
-            const area = data.area_sq_km ? `${data.area_sq_km.toLocaleString()} km²` : null;
-            const langs = data.languages && data.languages.length ? data.languages.join(', ') : null;
-            const activity = activityOf(data);
+        // Country metadata summary — provides keyboard users with
+        // the same demographic context that mouse users see in the tooltip
+        const pop = data.population ? data.population.toLocaleString() : null;
+        const area = data.area_sq_km ? `${data.area_sq_km.toLocaleString()} km²` : null;
+        const langs = data.languages && data.languages.length ? data.languages.join(', ') : null;
+        const activity = activityOf(data);
 
-            const metaItems = [
-                pop ? `<span>Pop: ${pop}</span>` : '',
-                area ? `<span>Area: ${area}</span>` : '',
-                langs ? `<span>Languages: ${langs}</span>` : ''
-            ].filter(Boolean).join('<span class="country-meta-sep" aria-hidden="true"> · </span>');
+        const metaItems = [
+            pop ? `<span>Pop: ${pop}</span>` : '',
+            area ? `<span>Area: ${area}</span>` : '',
+            langs ? `<span>Languages: ${langs}</span>` : ''
+        ].filter(Boolean).join('<span class="country-meta-sep" aria-hidden="true"> · </span>');
 
-            const countrySummaryHTML = `
-                <div class="drawer-country-summary" role="region" aria-label="Country information">
-                    <div class="country-meta-row">${metaItems}</div>
-                    <div class="country-volume-row">
-                        <span>${data.story_count} stories &middot; newest ${newestStoryText(data)}</span>
-                        <span class="volume-badge" style="background:${activity.color}; color:${activity.textColor};">${activity.label}</span>
-                    </div>
+        const countrySummaryHTML = `
+            <div class="drawer-country-summary" role="region" aria-label="Country information">
+                <div class="country-meta-row">${metaItems}</div>
+                <div class="country-volume-row">
+                    <span>${data.story_count} stories &middot; newest ${newestStoryText(data)}</span>
+                    <span class="volume-badge" style="background:${activity.color}; color:${activity.textColor};">${activity.label}</span>
                 </div>
-            `;
+            </div>
+        `;
 
-            content.innerHTML = countrySummaryHTML
-                + sortedStories.map(storyCardHTML).join('');
+        content.innerHTML = countrySummaryHTML
+            + sortedStories.map(storyCardHTML).join('');
 
-            content.querySelectorAll('.drawer-card').forEach(card => {
-                card.classList.add('card-entrance');
-            });
+        content.querySelectorAll('.drawer-card').forEach(card => {
+            card.classList.add('card-entrance');
+        });
 
-            wireDrawerBookmarks(content);
+        wireDrawerBookmarks(content);
 
-            announce(
-                `Showing ${data.story_count} news stories from ${data.name}. `
-                + `Newest ${newestStoryText(data)}. Activity: ${activity.label}.`
-            );
+        announce(
+            `Showing ${data.story_count} news stories from ${data.name}. `
+            + `Newest ${newestStoryText(data)}. Activity: ${activity.label}.`
+        );
 
-            setTimeout(() => {
-                closeBtn.focus();
-            }, 100);
-        }
+        setTimeout(() => {
+        closeBtn.focus();
+        }, 100);
     }
 
     /**

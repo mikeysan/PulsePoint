@@ -11,7 +11,7 @@ from werkzeug.exceptions import HTTPException
 
 from . import cache
 from .services.aggregator import get_globe_data
-from .utils.assets import asset_version
+from .utils.assets import PRECACHED, asset_version
 from .services.articles import get_articles
 from .utils.async_helpers import run_coro
 
@@ -280,7 +280,11 @@ def service_worker():
     carry a fingerprint of the assets it caches. no-cache because the
     browser must see a new worker to install one.
     """
-    body = render_template('sw.js', asset_version=asset_version())
+    body = render_template(
+        'sw.js',
+        asset_version=asset_version(),
+        assets_to_cache=list(PRECACHED),
+    )
 
     response = make_response(body)
     response.headers['Content-Type'] = 'application/javascript'

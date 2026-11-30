@@ -1127,6 +1127,66 @@ class TestSourcesViewInteraction:
         await page.wait_for_selector('#sideDrawer.active', timeout=15000)
         assert countries[code]['name'] in await page.inner_text('#drawerTitle')
 
+    # Written out here rather than read back off the page. An earlier
+    # version of this test asked the element which country it claimed and
+    # then checked the drawer matched that claim, which is circular: every
+    # landmass could name the wrong country and it would still pass.
+    KNOWN_LANDMASS = {
+        'GB': '826',
+        'US': '840',
+        'CA': '124',
+        'NG': '566',
+        'IN': '356',
+        'KE': '404',
+        'AU': '036',
+        'TH': '764',
+        # Not 275. At this resolution Jerusalem falls inside the Palestine
+        # polygon, so inferring the country from the feed's coordinates
+        # handed Israel's drawer to the West Bank's shape.
+        'IL': '376',
+    }
+
+    # Countries the atlas has no polygon for. Inference walked past them
+    # to the next shape containing the point, which gave Singapore's
+    # drawer to Malaysia.
+    NO_LANDMASS = ('SG',)
+
+    async def test_each_landmass_opens_the_country_it_actually_is(
+        self, page: "Page", base_url: str
+    ):
+        await self._sources(page, base_url)
+
+        mapping = await page.evaluate("""
+            () => Object.fromEntries(
+                [...document.querySelectorAll('path.country[data-feed-country]')]
+                    .map(p => [p.getAttribute('data-feed-country'), p.__data__.id])
+            )
+        """)
+
+        for code, feature_id in self.KNOWN_LANDMASS.items():
+            assert mapping.get(code) == feature_id, (
+                f'{code} is on feature {mapping.get(code)}, expected {feature_id}'
+            )
+
+        for code in self.NO_LANDMASS:
+            assert code not in mapping, f'{code} has no polygon but claimed one'
+
+    async def test_no_landmass_is_claimed_by_a_country_it_is_not(
+        self, page: "Page", base_url: str
+    ):
+        """The other direction: a neighbour must not be hijacked."""
+        await self._sources(page, base_url)
+
+        claimed = await page.evaluate("""
+            () => [...document.querySelectorAll('path.country[data-feed-country]')]
+                .map(p => p.__data__.id)
+        """)
+
+        for hijacked in ('275', '458'):
+            assert hijacked not in claimed, (
+                f'feature {hijacked} was given to another country'
+            )
+
     async def test_the_drawer_opens_without_waiting_for_the_flight(
         self, page: "Page", base_url: str
     ):
