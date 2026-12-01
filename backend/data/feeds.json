@@ -79,6 +79,15 @@
         "lat": 43.6532,
         "lng": -79.3832,
         "region_name": "Toronto",
+        "active": false
+    },
+    {
+        "name": "Global News",
+        "url": "https://globalnews.ca/feed/",
+        "country_iso": "CA",
+        "lat": 43.6532,
+        "lng": -79.3832,
+        "region_name": "Toronto",
         "active": true
     },
     {
@@ -241,6 +250,15 @@
         "lat": 28.6139,
         "lng": 77.2090,
         "region_name": "New Delhi",
+        "active": false
+    },
+    {
+        "name": "NDTV",
+        "url": "https://feeds.feedburner.com/ndtvnews-top-stories",
+        "country_iso": "IN",
+        "lat": 28.6139,
+        "lng": 77.2090,
+        "region_name": "New Delhi",
         "active": true
     },
     {
@@ -367,7 +385,7 @@
         "lat": 5.6037,
         "lng": -0.1870,
         "region_name": "Accra",
-        "active": true
+        "active": false
     },
     {
         "name": "Daily Graphic All News",
@@ -381,6 +399,24 @@
     {
         "name": "Daily Graphic Business News",
         "url": "https://www.graphic.com.gh/business.feed?type=rss",
+        "country_iso": "GH",
+        "lat": 5.6037,
+        "lng": -0.1870,
+        "region_name": "Accra",
+        "active": false
+    },
+    {
+        "name": "MyJoyOnline",
+        "url": "https://www.myjoyonline.com/feed/",
+        "country_iso": "GH",
+        "lat": 5.6037,
+        "lng": -0.1870,
+        "region_name": "Accra",
+        "active": true
+    },
+    {
+        "name": "3News",
+        "url": "https://3news.com/feed.xml",
         "country_iso": "GH",
         "lat": 5.6037,
         "lng": -0.1870,
