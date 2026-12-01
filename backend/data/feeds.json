@@ -268,16 +268,25 @@
         "lat": 14.5995,
         "lng": 120.9842,
         "region_name": "Manila",
-        "active": true
+        "active": false
     },
     {
         "name": "Manila Times",
-        "url": "https://www.manilatimes.net/rss",
+        "url": "https://www.manilatimes.net/news/feed",
         "country_iso": "PH",
         "lat": 14.5995,
         "lng": 120.9842,
         "region_name": "Manila",
-        "active": false
+        "active": true
+    },
+    {
+        "name": "Rappler",
+        "url": "https://www.rappler.com/feed/",
+        "country_iso": "PH",
+        "lat": 14.5995,
+        "lng": 120.9842,
+        "region_name": "Manila",
+        "active": true
     },
     {
         "name": "The Daily Star",
@@ -385,11 +394,29 @@
         "lat": 13.7563,
         "lng": 100.5018,
         "region_name": "Bangkok",
-        "active": true
+        "active": false
     },
     {
         "name": "Bangkok Post Top Stories",
         "url": "https://www.bangkokpost.com/rss/data/topstories.xml",
+        "country_iso": "TH",
+        "lat": 13.7563,
+        "lng": 100.5018,
+        "region_name": "Bangkok",
+        "active": false
+    },
+    {
+        "name": "Khaosod English",
+        "url": "https://www.khaosodenglish.com/feed/",
+        "country_iso": "TH",
+        "lat": 13.7563,
+        "lng": 100.5018,
+        "region_name": "Bangkok",
+        "active": true
+    },
+    {
+        "name": "The Thaiger",
+        "url": "https://thethaiger.com/feed",
         "country_iso": "TH",
         "lat": 13.7563,
         "lng": 100.5018,
