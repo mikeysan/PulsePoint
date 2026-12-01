@@ -96,27 +96,61 @@ def _cache_name(client):
     return match.group(1)
 
 
-def test_the_cache_name_changes_when_a_static_file_changes(client):
+@pytest.fixture
+def static_copy(client, tmp_path):
+    """A private copy of frontend/static for the app to fingerprint, so a
+    test can change files without touching the ones in the repository."""
+    import shutil
+    from pathlib import Path
+
+    source = Path(__file__).parents[2] / 'frontend' / 'static'
+    copy = tmp_path / 'static'
+    shutil.copytree(source, copy)
+    client.application.static_folder = str(copy)
+    return copy
+
+
+def _change_contents_only(path):
+    """Different bytes, same size, same modification time, so nothing but
+    the contents tells the file apart from what it was."""
+    import os
+
+    stat = path.stat()
+    data = bytearray(path.read_bytes())
+    data[0] ^= 0xFF
+    path.write_bytes(bytes(data))
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+
+
+def test_the_cache_name_changes_when_a_static_file_changes(client, static_copy):
     """The worker is cache-first over /static/*, and nothing versions
     those URLs, so edits stay frozen for returning visitors until the
     cache name changes. Deriving it from the files makes that automatic
     instead of something to remember."""
+    before = _cache_name(client)
+
+    _change_contents_only(static_copy / 'js' / 'globe.js')
+
+    assert _cache_name(client) != before, f'cache name did not move: {before}'
+
+
+def test_the_cache_name_survives_files_rewritten_unchanged(client, static_copy):
+    """Every deploy rewrites every file. deploy.sh chowns the checkout, so
+    the next git reset --hard sees changed metadata and writes each file
+    out again: identical, with a new modification time. A name built from
+    timestamps evicted every returning visitor's cache on every deploy,
+    whether or not a single asset had changed."""
     import os
-    import time
-    from pathlib import Path
 
     before = _cache_name(client)
 
-    watched = (Path(__file__).parents[2]
-               / 'frontend' / 'static' / 'js' / 'globe.js')
-    original = watched.stat().st_mtime
-    try:
-        os.utime(watched, (original + 10, original + 10))
-        after = _cache_name(client)
-    finally:
-        os.utime(watched, (original, original))
+    for path in static_copy.rglob('*'):
+        if path.is_file():
+            path.write_bytes(path.read_bytes())
+            later = path.stat().st_mtime + 10
+            os.utime(path, (later, later))
 
-    assert before != after, f'cache name did not move: {before}'
+    assert _cache_name(client) == before
 
 
 def test_the_cache_name_is_stable_when_nothing_changes(client):
@@ -124,28 +158,20 @@ def test_the_cache_name_is_stable_when_nothing_changes(client):
     assert _cache_name(client) == _cache_name(client)
 
 
-def test_the_cache_name_covers_every_precached_static_file(client):
+def test_the_cache_name_covers_every_precached_static_file(client, static_copy):
     """The worker is cache-first over everything it precaches, so a file
     it precaches but does not fingerprint stays frozen for returning
     visitors. The atlas is the one that bites: swapping in a
     higher-resolution one would not invalidate anything."""
-    import os
     import re as _re
-    from pathlib import Path
 
-    static_root = Path(__file__).parents[2] / 'frontend' / 'static'
     listed = _re.findall(r'["\'](/static/[^"\']+)["\']',
                          client.get('/sw.js').data.decode())
     assert listed, 'the worker precaches nothing'
 
     for entry in listed:
-        path = static_root / entry[len('/static/'):]
         before = _cache_name(client)
-        original = path.stat().st_mtime
-        try:
-            os.utime(path, (original + 10, original + 10))
-            after = _cache_name(client)
-        finally:
-            os.utime(path, (original, original))
+        _change_contents_only(static_copy / entry[len('/static/'):])
 
-        assert before != after, f'{entry} is precached but not fingerprinted'
+        assert _cache_name(client) != before, (
+            f'{entry} is precached but not fingerprinted')
