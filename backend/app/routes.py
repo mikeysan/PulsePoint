@@ -9,7 +9,7 @@ import psutil
 from flask import Blueprint, render_template, jsonify, current_app, request, make_response
 from werkzeug.exceptions import HTTPException
 
-from . import cache
+from . import cache, talisman
 from .services.aggregator import get_globe_data
 from .utils.assets import PRECACHED, asset_version
 from .services.articles import get_articles
@@ -296,7 +296,17 @@ def manifest():
     return current_app.send_static_file('manifest.json')
 
 
+# A worker runs under the policy served with its own script, not the
+# page's. This one fetches the origins in sw.js's CACHEABLE_ORIGINS itself,
+# so it must be allowed to connect to them, which the pages need not be.
+SERVICE_WORKER_POLICY = {
+    'default-src': "'self'",
+    'connect-src': ["'self'", 'https://cdn.jsdelivr.net'],
+}
+
+
 @main_bp.route('/sw.js')
+@talisman(content_security_policy=SERVICE_WORKER_POLICY)
 def service_worker():
     """
     Serve the PWA service worker.
