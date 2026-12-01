@@ -42,11 +42,17 @@ STATIC_PREFIX = '/static/'
 
 def asset_version() -> str:
     """
-    A short hash of every precached static file's size and modification time.
+    A short hash of every precached static file's contents.
+
+    Contents rather than size and modification time, because every deploy
+    rewrites every file: deploy.sh chowns the checkout, so the next
+    git reset --hard writes each file out again, identical but newly
+    timestamped. A timestamp-based name changed on every deploy and made
+    every returning visitor download everything again for nothing.
 
     Returns:
-        str: Eight hex characters, stable while the files are, and
-            different as soon as any of them is touched.
+        str: Eight hex characters, stable while the files' contents are,
+            and different as soon as any of them changes.
     """
     static_root = Path(current_app.static_folder)
     digest = hashlib.sha256()
@@ -57,8 +63,8 @@ def asset_version() -> str:
 
         path = static_root / entry[len(STATIC_PREFIX):]
         try:
-            stat = path.stat()
-            digest.update(f'{entry}:{stat.st_size}:{stat.st_mtime_ns}'.encode())
+            contents = hashlib.sha256(path.read_bytes()).hexdigest()
+            digest.update(f'{entry}:{contents}'.encode())
         except OSError:
             # A missing file is itself a state worth distinguishing.
             digest.update(f'{entry}:missing'.encode())
