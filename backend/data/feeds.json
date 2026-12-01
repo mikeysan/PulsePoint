@@ -55,6 +55,15 @@
         "active": true
     },
     {
+        "name": "Gulf Times",
+        "url": "https://www.gulf-times.com/rssFeed/0",
+        "country_iso": "QA",
+        "lat": 25.2854,
+        "lng": 51.5310,
+        "region_name": "Doha",
+        "active": true
+    },
+    {
         "name": "The Globe and Mail - World",
         "url": "https://www.theglobeandmail.com/arc/outboundfeeds/rss/category/world/",
         "country_iso": "CA",
@@ -208,6 +217,15 @@
         "active": true
     },
     {
+        "name": "ABC News",
+        "url": "https://www.abc.net.au/news/feed/51120/rss.xml",
+        "country_iso": "AU",
+        "lat": -33.8688,
+        "lng": 151.2093,
+        "region_name": "Sydney",
+        "active": true
+    },
+    {
         "name": "The Standard Headlines",
         "url": "https://www.standardmedia.co.ke/rss/headlines.php",
         "country_iso": "KE",
@@ -228,6 +246,15 @@
     {
         "name": "The Standard Kenya",
         "url": "https://www.standardmedia.co.ke/rss/kenya.php",
+        "country_iso": "KE",
+        "lat": -1.2921,
+        "lng": 36.8219,
+        "region_name": "Nairobi",
+        "active": true
+    },
+    {
+        "name": "Daily Nation",
+        "url": "https://nation.africa/kenya/rss.xml",
         "country_iso": "KE",
         "lat": -1.2921,
         "lng": 36.8219,
@@ -263,16 +290,34 @@
     },
     {
         "name": "Dawn",
-        "url": "https://www.dawn.com/rss",
+        "url": "https://www.dawn.com/feeds/home",
         "country_iso": "PK",
         "lat": 33.6844,
         "lng": 73.0479,
         "region_name": "Islamabad",
-        "active": false
+        "active": true
+    },
+    {
+        "name": "Geo News",
+        "url": "https://www.geo.tv/rss/1/1",
+        "country_iso": "PK",
+        "lat": 33.6844,
+        "lng": 73.0479,
+        "region_name": "Islamabad",
+        "active": true
     },
     {
         "name": "The Straits Times",
         "url": "https://www.straitstimes.com/news/world/rss.xml",
+        "country_iso": "SG",
+        "lat": 1.3521,
+        "lng": 103.8198,
+        "region_name": "Singapore",
+        "active": true
+    },
+    {
+        "name": "CNA",
+        "url": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml",
         "country_iso": "SG",
         "lat": 1.3521,
         "lng": 103.8198,
@@ -325,6 +370,24 @@
         "active": false
     },
     {
+        "name": "The Business Standard",
+        "url": "https://www.tbsnews.net/top-news/rss.xml",
+        "country_iso": "BD",
+        "lat": 23.8103,
+        "lng": 90.4125,
+        "region_name": "Dhaka",
+        "active": true
+    },
+    {
+        "name": "Prothom Alo English",
+        "url": "https://en.prothomalo.com/stories.rss",
+        "country_iso": "BD",
+        "lat": 23.8103,
+        "lng": 90.4125,
+        "region_name": "Dhaka",
+        "active": true
+    },
+    {
         "name": "Daily Mirror",
         "url": "https://www.dailymirror.lk/rss",
         "country_iso": "LK",
@@ -343,13 +406,22 @@
         "active": true
     },
     {
+        "name": "NewsWire",
+        "url": "https://www.newswire.lk/feed/",
+        "country_iso": "LK",
+        "lat": 6.9271,
+        "lng": 79.8612,
+        "region_name": "Colombo",
+        "active": true
+    },
+    {
         "name": "Gulf News",
-        "url": "https://gulfnews.com/rss",
+        "url": "https://gulfnews.com/stories.rss",
         "country_iso": "AE",
         "lat": 24.4539,
         "lng": 54.3773,
         "region_name": "Abu Dhabi",
-        "active": false
+        "active": true
     },
     {
         "name": "Khaleej Times",
@@ -361,6 +433,15 @@
         "active": false
     },
     {
+        "name": "The National",
+        "url": "https://www.thenationalnews.com/arc/outboundfeeds/rss/?outputType=xml",
+        "country_iso": "AE",
+        "lat": 24.4539,
+        "lng": 54.3773,
+        "region_name": "Abu Dhabi",
+        "active": true
+    },
+    {
         "name": "Korea Herald",
         "url": "https://www.koreaherald.com/rss",
         "country_iso": "KR",
@@ -370,8 +451,35 @@
         "active": false
     },
     {
+        "name": "Yonhap",
+        "url": "https://en.yna.co.kr/RSS/news.xml",
+        "country_iso": "KR",
+        "lat": 37.5665,
+        "lng": 126.9780,
+        "region_name": "Seoul",
+        "active": true
+    },
+    {
+        "name": "KBS World",
+        "url": "https://world.kbs.co.kr/rss/rss_news.htm?lang=e",
+        "country_iso": "KR",
+        "lat": 37.5665,
+        "lng": 126.9780,
+        "region_name": "Seoul",
+        "active": true
+    },
+    {
         "name": "Jerusalem Post",
         "url": "https://www.jpost.com/rss/rssfeedsfrontpage.aspx",
+        "country_iso": "IL",
+        "lat": 31.7683,
+        "lng": 35.2137,
+        "region_name": "Jerusalem",
+        "active": true
+    },
+    {
+        "name": "Haaretz",
+        "url": "https://www.haaretz.com/srv/haaretz-latest-headlines",
         "country_iso": "IL",
         "lat": 31.7683,
         "lng": 35.2137,
