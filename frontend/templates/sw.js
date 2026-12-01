@@ -10,7 +10,9 @@ const CACHE_NAME = 'pulsepoint-{{ asset_version }}';
 const ASSETS_TO_CACHE = {{ assets_to_cache | tojson }};
 
 // Third-party origins this app loads code from. Their URLs carry a version,
-// so they are safe to serve from cache indefinitely.
+// so they are safe to serve from cache indefinitely. The worker fetches
+// these itself, under the policy served with this script, so routes.py
+// must allow it to connect to each one.
 const CACHEABLE_ORIGINS = [
     'https://cdn.jsdelivr.net'
 ];

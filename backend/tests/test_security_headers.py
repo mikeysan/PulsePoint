@@ -12,18 +12,25 @@ import pytest
 from app import create_app
 
 
+# Talisman reads this to decide the request was already secure; without
+# it every response is a redirect to https.
+HTTPS = {'X-Forwarded-Proto': 'https'}
+
+
 @pytest.fixture
-def policy(monkeypatch):
-    """The Content-Security-Policy a production response carries."""
+def production_client(monkeypatch):
+    """A client for the app as production configures it."""
     monkeypatch.setenv('SECRET_KEY', 'test-only')
     monkeypatch.setenv('CACHE_TYPE', 'SimpleCache')
 
-    app = create_app('production')
+    with create_app('production').test_client() as client:
+        yield client
 
-    with app.test_client() as client:
-        # Talisman reads this to decide the request was already secure;
-        # without it every response is a redirect to https.
-        response = client.get('/api/health', headers={'X-Forwarded-Proto': 'https'})
+
+@pytest.fixture
+def policy(production_client):
+    """The Content-Security-Policy a production response carries."""
+    response = production_client.get('/api/health', headers=HTTPS)
 
     header = response.headers.get('Content-Security-Policy')
     assert header, 'production sent no policy at all'
@@ -64,3 +71,26 @@ def test_fonts_and_connections_are_first_party(policy):
 def test_no_third_party_script_origins_beyond_jsdelivr(policy):
     for origin in ('d3js.org', 'unpkg.com', 'fonts.googleapis.com'):
         assert origin not in policy
+
+
+def test_the_worker_may_fetch_what_it_caches(production_client):
+    """The worker fetches Bootstrap from jsdelivr on the pages' behalf, and
+    a worker runs under the policy served with its own script, not the
+    page's. Under the pages' connect-src 'self' every one of those fetches
+    failed: once production mode went live on 2026-12-01, /feed and
+    /sources lost Bootstrap for any visitor whose worker installed after
+    it."""
+    import re
+
+    response = production_client.get('/sw.js', headers=HTTPS)
+    worker = response.get_data(as_text=True)
+
+    listed = re.search(r'CACHEABLE_ORIGINS = \[(.*?)\]', worker, re.S)
+    assert listed, 'the worker no longer lists the origins it caches from'
+    origins = re.findall(r"'(https://[^']+)'", listed.group(1))
+    assert origins, 'the worker lists no third-party origin'
+
+    allowed = directive(response.headers['Content-Security-Policy'],
+                        'connect-src')
+    for origin in origins:
+        assert origin in allowed, f'the worker caches {origin} but may not fetch it'
